@@ -1,5 +1,9 @@
 import { closeCategoryMenu } from "../components/CategoryMenu.js";
-import { showAuthNotice, showAuthScreen } from "../components/ProfilePage.js";
+import {
+  loadUserOrders,
+  showAuthNotice,
+  showAuthScreen,
+} from "../components/ProfilePage.js";
 import { isLoggedIn, setCurrentSession } from "../lib/authState.js";
 import { supabase } from "../lib/supabaseClient.js";
 
@@ -38,6 +42,9 @@ export async function showPage(targetId) {
     if (profile)
       profile.style.display =
         resolvedTarget === "profile-page" ? "block" : "none";
+    if (resolvedTarget === "profile-page" && (await checkAuthenticated())) {
+      loadUserOrders();
+    }
     window.scrollTo(0, 0);
     return;
   }

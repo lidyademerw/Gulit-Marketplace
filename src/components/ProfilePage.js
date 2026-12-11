@@ -1,5 +1,5 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabaseClient.js";
-import { setCurrentSession } from "../lib/authState.js";
+import { getCurrentSession, setCurrentSession } from "../lib/authState.js";
 
 export function ProfilePage() {
   return `
@@ -223,7 +223,7 @@ export function ProfilePage() {
 
           <div id="my-orders-section" class="my-orders-section">
             <h3 style="margin: 0 0 12px 0; text-align: left; font-size: 18px;">My Orders</h3>
-            <div id="my-orders-list" class="my-orders-list">
+            <div id="orders-container" class="my-orders-list">
               <p style="color: #777; font-size: 14px;">Loading your orders...</p>
             </div>
           </div>
@@ -300,17 +300,46 @@ export function showOrderSuccessBanner(txRef) {
   banner.style.display = "block";
 }
 
-export async function loadUserOrders(userId) {
-  const listEl = document.getElementById("my-orders-list");
+function normalizeOrderImage(rawUrl) {
+  const url = String(rawUrl ?? "").trim();
+  if (!url) return "/images/homepage1.jpg";
+  if (/^https?:\/\/(?:localhost|127\.0\.0\.1)/i.test(url)) {
+    const match = url.match(/\/+(?:images?|image)\/+(.+)$/i);
+    if (match) return `/images/${match[1]}`;
+  }
+  if (/^https?:\/\//i.test(url) || url.startsWith("data:") || url.startsWith("/images/")) {
+    return url;
+  }
+  return `/images/${url.replace(/^\/?(?:images?|image)\/+/, "")}`;
+}
+
+function formatOrderStatus(rawStatus) {
+  const normalized = String(rawStatus || "pending").toLowerCase().trim();
+  if (normalized === "paid") return { key: "paid", label: "Paid" };
+  if (normalized === "failed") return { key: "failed", label: "Failed" };
+  return { key: "pending", label: "Pending" };
+}
+
+export async function loadUserOrders(explicitUserId) {
+  const containerEl = document.getElementById("orders-container");
   const countEl = document.getElementById("user-orders-count");
-  if (!listEl) return;
+  if (!containerEl) return;
+
+  let userId = explicitUserId || getCurrentSession()?.user?.id || null;
+  if (!userId && supabase) {
+    const { data } = await supabase.auth.getUser();
+    userId = data?.user?.id || null;
+  }
 
   if (!supabase || !userId) {
-    listEl.innerHTML =
+    containerEl.innerHTML =
       '<p style="color: #777; font-size: 14px;">No orders yet.</p>';
     if (countEl) countEl.innerText = "0";
     return;
   }
+
+  containerEl.innerHTML =
+    '<p style="color: #777; font-size: 14px;">Loading your orders...</p>';
 
   const { data: orders, error } = await supabase
     .from("orders")
@@ -334,7 +363,7 @@ export async function loadUserOrders(userId) {
 
   if (error) {
     console.error("Failed to fetch orders:", error.message);
-    listEl.innerHTML =
+    containerEl.innerHTML =
       '<p style="color: #ce3a3a; font-size: 13px;">Could not load orders right now.</p>';
     return;
   }
@@ -342,20 +371,29 @@ export async function loadUserOrders(userId) {
   if (countEl) countEl.innerText = String(orders?.length || 0);
 
   if (!orders || orders.length === 0) {
-    listEl.innerHTML =
+    containerEl.innerHTML =
       '<p style="color: #777; font-size: 14px;">You have not placed any orders yet.</p>';
     return;
   }
 
-  listEl.innerHTML = orders
+  containerEl.innerHTML = orders
     .map((order) => {
-      const dateLabel = new Date(order.created_at).toLocaleDateString();
-      const status = escapeHtml(order.status || "pending");
+      const dateLabel = new Date(order.created_at).toLocaleDateString(
+        undefined,
+        { year: "numeric", month: "short", day: "numeric" }
+      );
+      const statusInfo = formatOrderStatus(order.status);
       const itemsHtml = (order.order_items || [])
         .map((item) => {
           const productName = escapeHtml(item.products?.name || "Item");
+          const productImg = escapeHtml(
+            normalizeOrderImage(item.products?.image_url)
+          );
           return `<div class="order-item-row">
-            <span>${productName} × ${item.quantity}</span>
+            <div class="order-item-info">
+              <img src="${productImg}" alt="${productName}" class="order-item-thumb" />
+              <span>${productName} × ${item.quantity}</span>
+            </div>
             <span>${item.price_at_purchase} Birr</span>
           </div>`;
         })
@@ -368,7 +406,7 @@ export async function loadUserOrders(userId) {
               <strong>${escapeHtml(order.tx_ref)}</strong>
               <div style="font-size: 12px; color: #777;">${dateLabel}</div>
             </div>
-            <span class="order-status-badge status-${status}">${status.toUpperCase()}</span>
+            <span class="order-status-badge status-${statusInfo.key}">${statusInfo.label}</span>
           </div>
           <div class="order-items-list">
             ${itemsHtml || '<div class="order-item-row"><span>Order items recorded</span></div>'}

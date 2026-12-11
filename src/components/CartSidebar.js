@@ -1,4 +1,5 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabaseClient.js";
+import { chapaPublicKey, isChapaConfigured } from "../lib/chapaConfig.js";
 import { getCurrentSession, setCurrentSession } from "../lib/authState.js";
 import { showPage } from "../utils/navigation.js";
 import {
@@ -148,7 +149,8 @@ export function addToCart(btn) {
   const name = btn.getAttribute("data-name") || "Product";
   const rawPrice = btn.getAttribute("data-price") || "0";
   const price = Number(rawPrice.replace(/,/g, "")) || 0;
-  const img = btn.closest(".product-card")?.querySelector("img")?.src || "";
+  const imgEl = btn.closest(".product-card")?.querySelector("img");
+  const img = imgEl?.getAttribute("src") || imgEl?.src || "";
 
   const existing = cart.find(
     (item) =>
@@ -242,6 +244,21 @@ export async function checkoutNow() {
     return;
   }
 
+  if (!isChapaConfigured) {
+    alert(
+      "Chapa Public Key is missing. Set VITE_CHAPA_PUBLIC_KEY (e.g. CHAPA_TEST_PUB_...) in your .env file and restart Vite."
+    );
+    return;
+  }
+
+  if (
+    typeof window.Chapa?.configure !== "function" &&
+    typeof window.ChapaCheckout !== "function"
+  ) {
+    alert("Chapa checkout script failed to load. Please refresh and try again.");
+    return;
+  }
+
   const checkoutBtn = document.getElementById("checkout-now-btn");
   const originalText = checkoutBtn?.innerText || "Checkout Now";
   if (checkoutBtn) {
@@ -249,7 +266,7 @@ export async function checkoutNow() {
     checkoutBtn.innerText = "Preparing order...";
   }
 
-  const txRef = `GULIT-ORDER-${Date.now()}`;
+  const txRef = "Gulit-" + Date.now();
   const totalAmount = cart.reduce(
     (sum, item) => sum + item.price * item.quantity,
     0
@@ -316,37 +333,78 @@ export async function checkoutNow() {
 
   let paymentCompleted = false;
 
+  const plainAmount = Math.round(Number(totalAmount));
+
+  const payload = {
+    public_key: (
+      import.meta.env.VITE_CHAPA_PUBLIC_KEY ||
+      chapaPublicKey ||
+      ""
+    ).trim(),
+    tx_ref: createdOrder.tx_ref,
+    amount: plainAmount,
+    currency: "ETB",
+    email: "test@gmail.com",
+    first_name: "Test",
+    last_name: "User",
+  };
+
+  const onSuccessHandler = async function (data) {
+    console.log("Chapa Success:", data);
+    paymentCompleted = true;
+    await handlePaymentVerification(
+      createdOrder.id,
+      createdOrder.tx_ref,
+      session.user.id
+    );
+  };
+
+  const onErrorHandler = function (err) {
+    console.error("Chapa Error Details:", err);
+  };
+
+  const onCloseHandler = async function () {
+    console.log("Chapa Modal Closed");
+    wrapper.style.display = "none";
+    document.body.style.overflow = "auto";
+    if (!paymentCompleted && supabase && createdOrder?.id) {
+      await supabase
+        .from("orders")
+        .update({ status: "failed" })
+        .eq("id", createdOrder.id)
+        .eq("tx_ref", createdOrder.tx_ref);
+      await loadUserOrders(session.user.id);
+    }
+  };
+
+  console.log("Chapa Payload JSON:", JSON.stringify(payload));
+
   try {
-    const chapa = new window.ChapaCheckout({
-      publicKey: "pk_test_CHAPUBK_TEST-gwpvAaGZ3r8JvsO5kb9rDAocxYNOOI9G",
-      amount: totalAmount.toString(),
-      currency: "ETB",
-      txRef: createdOrder.tx_ref,
-      email: session.user.email || "customer@gmail.com",
-      firstName: session.user.user_metadata?.full_name || "Gulit",
-      container: "chapa-inline-form",
-      onSuccessfulPayment: async () => {
-        paymentCompleted = true;
-        await handlePaymentVerification(
-          createdOrder.id,
-          createdOrder.tx_ref,
-          session.user.id
-        );
-      },
-      onClose: async () => {
-        wrapper.style.display = "none";
-        document.body.style.overflow = "auto";
-        if (!paymentCompleted && supabase && createdOrder?.id) {
-          await supabase
-            .from("orders")
-            .update({ status: "failed" })
-            .eq("id", createdOrder.id)
-            .eq("tx_ref", createdOrder.tx_ref);
-          await loadUserOrders(session.user.id);
-        }
-      },
-    });
-    chapa.initialize();
+    if (typeof window.Chapa?.configure === "function") {
+      window.Chapa.configure({
+        ...payload,
+        callback: onSuccessHandler,
+        errorCallback: onErrorHandler,
+        onclose: onCloseHandler,
+      });
+    } else {
+      const chapa = new window.ChapaCheckout({
+        publicKey: payload.public_key,
+        txRef: payload.tx_ref,
+        amount: payload.amount,
+        currency: payload.currency,
+        email: payload.email,
+        first_name: payload.first_name,
+        last_name: payload.last_name,
+        container: "chapa-inline-form",
+        onSuccessfulPayment: onSuccessHandler,
+        onSuccess: onSuccessHandler,
+        onFailure: onErrorHandler,
+        onError: onErrorHandler,
+        onClose: onCloseHandler,
+      });
+      chapa.initialize();
+    }
   } catch (e) {
     console.error("Chapa initialization failed:", e);
     wrapper.style.display = "none";

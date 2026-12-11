@@ -48,9 +48,40 @@ function formatPrice(price) {
   return Number.isInteger(num) ? String(num) : num.toFixed(2);
 }
 
+function normalizeImageUrl(rawUrl) {
+  const url = String(rawUrl ?? "").trim();
+  if (!url) return "/images/homepage1.jpg";
+
+  // Rewrite stale localhost/127.0.0.1 asset URLs to relative /images/... paths
+  const localhostMatch = url.match(
+    /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/+(?:images?|image)\/+(.+)$/i
+  );
+  if (localhostMatch) {
+    return `/images/${localhostMatch[1]}`;
+  }
+
+  if (/^https?:\/\//i.test(url) || url.startsWith("data:")) {
+    return url;
+  }
+
+  if (url.startsWith("/images/")) {
+    return url;
+  }
+
+  if (url.startsWith("images/")) {
+    return `/${url}`;
+  }
+
+  if (url.startsWith("/image/") || url.startsWith("image/")) {
+    return `/images/${url.replace(/^\/?image\/+/, "")}`;
+  }
+
+  return `/images/${url.replace(/^\/+/, "")}`;
+}
+
 function renderProductCard(product) {
   const name = escapeHtml(product.name);
-  const imageUrl = escapeHtml(product.image_url);
+  const imageUrl = escapeHtml(normalizeImageUrl(product.image_url));
   const priceValue = formatPrice(product.price);
   const altText = escapeHtml(product.description || product.name);
 

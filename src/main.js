@@ -3,6 +3,8 @@ import { Navbar, initNavbar, updateNavbarAuth } from "./components/Navbar.js";
 import { Hero } from "./components/Hero.js";
 import {
   ProductCatalog,
+  getSectionByHash,
+  initProductSaveActions,
   loadProductCatalog,
 } from "./components/ProductCatalog.js";
 import { InfoSection } from "./components/InfoSection.js";
@@ -63,9 +65,15 @@ async function renderApp() {
   initUploadPage();
   initCart();
   initModals();
+  initProductSaveActions();
 
   await initAuthListener();
-  loadProductCatalog();
+  await loadProductCatalog();
+
+  const initialSection = getSectionByHash(window.location.hash);
+  if (initialSection) {
+    showPage(initialSection.id);
+  }
 }
 
 document.addEventListener("DOMContentLoaded", renderApp);

@@ -1,9 +1,14 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabaseClient.js";
 import { getCurrentSession, setCurrentSession } from "../lib/authState.js";
+import { loadProductCatalog } from "./ProductCatalog.js";
 import {
   getUserOrders,
   getSellerSales as fetchSellerSales,
-  getSellerProductCount,
+  getSellerProducts,
+  updateSellerProduct,
+  deleteSellerProduct,
+  getSavedItems,
+  toggleSavedItem,
   toggleOrderItemShipped,
   PLATFORM_FEE_RATE,
 } from "../utils/orderService.js";
@@ -91,14 +96,14 @@ export function ProfilePage() {
               <input
                 type="checkbox"
                 id="signup-is-seller"
-                style="width: auto; accent-color: #2d8a3d; cursor: pointer"
+                style="width: auto; accent-color: #064E3B; cursor: pointer"
               />
               <label
                 for="signup-is-seller"
                 style="
                   margin: 0;
                   font-size: 14px;
-                  color: #333;
+                  color: #1A1A1A;
                   cursor: pointer;
                 "
               >
@@ -203,85 +208,177 @@ export function ProfilePage() {
           </div>
         </div>
 
-        <!-- SCREEN 4: DASHBOARD (Shows when logged in) -->
-        <div id="auth-dashboard" class="auth-card" style="display: none; max-width: 520px;">
+        <!-- SCREEN 4: MODERN E-COMMERCE DASHBOARD -->
+        <div id="auth-dashboard" class="dashboard-shell" style="display: none">
           <div id="order-success-banner" class="order-success-banner" style="display: none;">
             <div class="success-checkmark">✓</div>
             <h3>Payment Successful!</h3>
             <p id="order-success-text">Thank you for supporting Ethiopian craftswomen.</p>
           </div>
-          <div class="auth-logo">👤</div>
-          <h2 id="user-display-name">Welcome back!</h2>
-          <p id="user-display-email" style="color: #555; font-weight: 600; margin-bottom: 8px;"></p>
-          <p id="user-role-badge" style="color: #2d8a3d; font-size: 13px; font-weight: 600;"></p>
-          <div
-            style="
-              margin: 20px 0;
-              text-align: left;
-              background: #f9f9f9;
-              padding: 15px;
-              border-radius: 10px;
-            "
-          >
-            <h4>Your Stats:</h4>
-            <p>🛍️ Orders: <span id="user-orders-count">0</span></p>
-            <p>📦 Posted Items: <span id="user-posted-count">0</span></p>
+
+          <!-- Header Banner -->
+          <div class="dashboard-hero-banner">
+            <div class="dashboard-user-identity">
+              <div class="dashboard-avatar-circle" id="dashboard-avatar-initial">G</div>
+              <div class="dashboard-user-meta">
+                <span class="dashboard-eyebrow">GULIT MEMBER ACCOUNT</span>
+                <h2 id="user-display-name">Welcome back!</h2>
+                <p id="user-display-email" class="dashboard-email"></p>
+                <span id="user-role-badge" class="dashboard-role-pill">Buyer</span>
+              </div>
+            </div>
+            <div class="dashboard-header-actions">
+              <button
+                type="button"
+                id="dashboard-settings-btn"
+                class="dashboard-outline-btn"
+                data-open-settings="true"
+              >
+                Settings
+              </button>
+              <button
+                type="button"
+                class="dashboard-logout-btn"
+                onclick="handleLogout()"
+              >
+                Logout
+              </button>
+            </div>
           </div>
 
-          <div id="dashboard-tabs" class="dashboard-tabs" style="display: none;">
+          <!-- Role-Based Tabs -->
+          <div id="dashboard-tabs" class="dashboard-tabs">
             <button
               type="button"
               class="dashboard-tab-btn active"
-              data-dashboard-tab="my-orders-section"
+              data-dashboard-tab="my-activity-tab"
             >
-              My Orders
+              My Activity
             </button>
             <button
               type="button"
               id="seller-console-tab"
               class="dashboard-tab-btn"
-              data-dashboard-tab="seller-console-section"
+              data-dashboard-tab="shop-manager-tab"
+              style="display: none"
             >
-              Seller Console
+              Shop Manager
             </button>
           </div>
 
-          <div id="my-orders-section" class="my-orders-section">
-            <h3 style="margin: 0 0 12px 0; text-align: left; font-size: 18px;">My Orders</h3>
-            <div id="orders-container" class="my-orders-list">
-              <p style="color: #777; font-size: 14px;">Loading your orders...</p>
+          <!-- TAB 1: MY ACTIVITY (For Everyone) -->
+          <div id="my-activity-tab" class="dashboard-tab-panel">
+            <div class="dashboard-grid-two">
+              <!-- Recent Orders Card -->
+              <div id="my-orders-section" class="dashboard-card">
+                <div class="dashboard-card-header">
+                  <h3>Recent Orders</h3>
+                  <span class="dashboard-count-pill">
+                    <span id="user-orders-count">0</span> orders
+                  </span>
+                </div>
+                <div id="orders-container" class="my-orders-list">
+                  <p style="color: #777; font-size: 14px;">Loading your orders...</p>
+                </div>
+              </div>
+
+              <!-- Saved Items Card -->
+              <div id="saved-items-section" class="dashboard-card">
+                <div class="dashboard-card-header">
+                  <h3>Saved Items</h3>
+                  <span class="dashboard-count-pill">
+                    <span id="user-saved-count">0</span> saved
+                  </span>
+                </div>
+                <div id="saved-items-container" class="my-orders-list">
+                  <p style="color: #777; font-size: 14px;">Loading saved items...</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Account Settings Card (Hidden until Settings is clicked) -->
+            <div id="account-settings-section" class="dashboard-card" style="display: none; margin-top: 20px;">
+              <div class="dashboard-card-header">
+                <h3>Account Settings</h3>
+                <button
+                  type="button"
+                  id="close-settings-btn"
+                  class="dashboard-text-btn"
+                >
+                  Close
+                </button>
+              </div>
+              <form id="account-settings-form" class="settings-form">
+                <div class="input-group">
+                  <label for="settings-full-name">Full Name</label>
+                  <input type="text" id="settings-full-name" placeholder="Your name" />
+                </div>
+                <label class="settings-checkbox-row">
+                  <input type="checkbox" id="settings-is-seller" />
+                  <span>I am a Craftswoman / Seller (Enable Shop Manager)</span>
+                </label>
+                <p id="settings-status-msg" class="settings-status-msg" style="display: none;"></p>
+                <button type="submit" class="hero-cta-primary" style="border: none; cursor: pointer;">
+                  Save Changes
+                </button>
+              </form>
             </div>
           </div>
 
-          <div id="seller-console-section" class="seller-console-section" style="display: none;">
-            <h3 style="margin: 0 0 12px 0; text-align: left; font-size: 18px;">Seller Console</h3>
-            <div class="seller-stats-grid">
-              <div class="seller-stat-box">
-                <span class="seller-stat-label">Total Products</span>
-                <strong id="seller-total-products" class="seller-stat-value">0</strong>
+          <!-- TAB 2: SHOP MANAGER (Visible ONLY to Sellers) -->
+          <div id="shop-manager-tab" class="dashboard-tab-panel" style="display: none">
+            <div id="seller-console-section" class="seller-console-section">
+              <!-- Stats Tiles -->
+              <div class="seller-stats-grid">
+                <div class="seller-stat-box">
+                  <span class="seller-stat-label">Total Revenue</span>
+                  <strong id="seller-total-revenue" class="seller-stat-value">0 Birr</strong>
+                </div>
+                <div class="seller-stat-box">
+                  <span class="seller-stat-label">Items Sold</span>
+                  <strong id="seller-total-sales" class="seller-stat-value">0</strong>
+                </div>
+                <div class="seller-stat-box">
+                  <span class="seller-stat-label">Active Listings</span>
+                  <strong id="seller-total-products" class="seller-stat-value">0</strong>
+                </div>
               </div>
-              <div class="seller-stat-box">
-                <span class="seller-stat-label">Total Sales</span>
-                <strong id="seller-total-sales" class="seller-stat-value">0</strong>
+
+              <div class="dashboard-grid-two" style="margin-top: 20px;">
+                <!-- New Sale Alerts (Waiting to be shipped) -->
+                <div id="seller-sale-alerts-card" class="dashboard-card">
+                  <div class="dashboard-card-header">
+                    <h3>New Sale Alerts</h3>
+                    <span class="dashboard-count-pill gold">
+                      <span id="seller-pending-ship-count">0</span> to ship
+                    </span>
+                  </div>
+                  <div id="seller-sales-container" class="my-orders-list">
+                    <p style="color: #777; font-size: 14px;">Loading sale alerts...</p>
+                  </div>
+                </div>
+
+                <!-- Manage Products -->
+                <div id="seller-manage-products-card" class="dashboard-card">
+                  <div class="dashboard-card-header">
+                    <h3>Manage Products</h3>
+                    <button
+                      type="button"
+                      class="dashboard-outline-btn"
+                      data-page="upload-page"
+                    >
+                      + Add Craft
+                    </button>
+                  </div>
+                  <div id="seller-products-container" class="my-orders-list">
+                    <p style="color: #777; font-size: 14px;">Loading your products...</p>
+                  </div>
+                </div>
               </div>
-              <div class="seller-stat-box">
-                <span class="seller-stat-label">Total Revenue</span>
-                <strong id="seller-total-revenue" class="seller-stat-value">0 Birr</strong>
-              </div>
-            </div>
-            <div id="seller-sales-container" class="my-orders-list">
-              <p style="color: #777; font-size: 14px;">Loading your sales...</p>
             </div>
           </div>
 
           <p id="login-error-line" class="auth-error-text"></p>
-          <button
-            class="auth-btn-primary"
-            onclick="handleLogout()"
-            style="background: #ce3a3a"
-          >
-            Logout
-          </button>
         </div>
       </div>
     </section>
@@ -334,18 +431,6 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
-export function showOrderSuccessBanner(txRef) {
-  const banner = document.getElementById("order-success-banner");
-  const textEl = document.getElementById("order-success-text");
-  if (!banner) return;
-  if (textEl) {
-    textEl.innerText = txRef
-      ? `Order ${txRef} confirmed! Thank you for supporting Ethiopian craftswomen.`
-      : "Thank you for supporting Ethiopian craftswomen.";
-  }
-  banner.style.display = "block";
-}
-
 function normalizeOrderImage(rawUrl) {
   const url = String(rawUrl ?? "").trim();
   if (!url) return "/images/homepage1.jpg";
@@ -364,6 +449,69 @@ function formatOrderStatus(rawStatus) {
   if (normalized === "paid") return { key: "paid", label: "Paid" };
   if (normalized === "failed") return { key: "failed", label: "Failed" };
   return { key: "pending", label: "Pending" };
+}
+
+function formatMoney(value) {
+  const num = Number(value) || 0;
+  return Number.isInteger(num) ? String(num) : num.toFixed(2);
+}
+
+export function showOrderSuccessBanner(txRef) {
+  const banner = document.getElementById("order-success-banner");
+  const textEl = document.getElementById("order-success-text");
+  if (!banner) return;
+  if (textEl) {
+    textEl.innerText = txRef
+      ? `Order ${txRef} confirmed! Thank you for supporting Ethiopian craftswomen.`
+      : "Thank you for supporting Ethiopian craftswomen.";
+  }
+  banner.style.display = "block";
+}
+
+export function switchDashboardTab(tabId) {
+  const panels = ["my-activity-tab", "shop-manager-tab"];
+  panels.forEach((id) => {
+    const panel = document.getElementById(id);
+    if (panel) panel.style.display = id === tabId ? "block" : "none";
+  });
+
+  document.querySelectorAll("[data-dashboard-tab]").forEach((btn) => {
+    btn.classList.toggle(
+      "active",
+      btn.getAttribute("data-dashboard-tab") === tabId
+    );
+  });
+}
+
+export function openDashboardView(action) {
+  showAuthScreen("auth-dashboard");
+  const settingsSection = document.getElementById("account-settings-section");
+
+  if (action === "settings") {
+    switchDashboardTab("my-activity-tab");
+    if (settingsSection) {
+      settingsSection.style.display = "block";
+      setTimeout(() => {
+        settingsSection.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 60);
+    }
+    return;
+  }
+
+  if (settingsSection) settingsSection.style.display = "none";
+
+  if (action === "orders") {
+    switchDashboardTab("my-activity-tab");
+    const ordersEl = document.getElementById("my-orders-section");
+    if (ordersEl) {
+      setTimeout(() => {
+        ordersEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 60);
+    }
+    return;
+  }
+
+  switchDashboardTab("my-activity-tab");
 }
 
 export async function loadUserOrders(explicitUserId) {
@@ -401,7 +549,7 @@ export async function loadUserOrders(explicitUserId) {
     containerEl.innerHTML = `
       <div class="orders-empty-state">
         <p>You haven't made any purchases yet.</p>
-        <a href="#" class="browse-shop-btn" data-page="kemis-page">Browse Shop</a>
+        <a href="#kemis" class="browse-shop-btn" data-page="kemis-page">Browse Shop</a>
       </div>
     `;
     return;
@@ -471,9 +619,79 @@ export async function loadUserOrders(explicitUserId) {
     .join("");
 }
 
-function formatMoney(value) {
-  const num = Number(value) || 0;
-  return Number.isInteger(num) ? String(num) : num.toFixed(2);
+export async function loadSavedItems(explicitUserId) {
+  const containerEl = document.getElementById("saved-items-container");
+  const countEl = document.getElementById("user-saved-count");
+  if (!containerEl) return;
+
+  let userId = explicitUserId || getCurrentSession()?.user?.id || null;
+  if (!userId && supabase) {
+    const { data } = await supabase.auth.getUser();
+    userId = data?.user?.id || null;
+  }
+
+  if (!supabase || !userId) {
+    if (countEl) countEl.innerText = "0";
+    containerEl.innerHTML =
+      '<div class="orders-empty-state"><p>No saved items yet.</p></div>';
+    return;
+  }
+
+  const { items, error } = await getSavedItems(userId);
+  if (error || !items || items.length === 0) {
+    if (countEl) countEl.innerText = "0";
+    containerEl.innerHTML = `
+      <div class="orders-empty-state">
+        <p>No saved items yet. Tap the heart on any craft to save it here.</p>
+        <a href="#kemis" class="browse-shop-btn" data-page="kemis-page">Explore Crafts</a>
+      </div>
+    `;
+    return;
+  }
+
+  if (countEl) countEl.innerText = String(items.length);
+
+  containerEl.innerHTML = items
+    .filter((entry) => Boolean(entry.products))
+    .map((entry) => {
+      const p = entry.products;
+      const name = escapeHtml(p.name);
+      const img = escapeHtml(normalizeOrderImage(p.image_url));
+      const price = formatMoney(p.price);
+
+      return `
+        <div class="seller-sale-card">
+          <div class="seller-sale-top">
+            <div class="order-item-info">
+              <img src="${img}" alt="${name}" class="order-item-thumb" />
+              <div>
+                <strong>${name}</strong>
+                <div class="order-date">${price} Birr</div>
+              </div>
+            </div>
+            <div class="manage-product-actions">
+              <button
+                type="button"
+                class="cart-btn saved-cart-btn"
+                data-id="${escapeHtml(p.id)}"
+                data-name="${name}"
+                data-price="${price}"
+              >
+                Add to Cart
+              </button>
+              <button
+                type="button"
+                class="product-delete-btn"
+                data-remove-saved-id="${escapeHtml(p.id)}"
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
 }
 
 export async function getSellerSales(explicitSellerId) {
@@ -485,12 +703,77 @@ export async function getSellerSales(explicitSellerId) {
   return fetchSellerSales(sellerId);
 }
 
+function renderManageProductsList(products) {
+  const productsContainer = document.getElementById("seller-products-container");
+  if (!productsContainer) return;
+
+  if (!products || products.length === 0) {
+    productsContainer.innerHTML = `
+      <div class="orders-empty-state">
+        <p>You haven't uploaded any crafts yet.</p>
+        <a href="#" class="browse-shop-btn" data-page="upload-page">Upload First Craft</a>
+      </div>
+    `;
+    return;
+  }
+
+  productsContainer.innerHTML = products
+    .map((p) => {
+      const id = escapeHtml(p.id);
+      const name = escapeHtml(p.name);
+      const img = escapeHtml(normalizeOrderImage(p.image_url));
+      const price = formatMoney(p.price);
+      const category = escapeHtml(p.category || "");
+      const desc = escapeHtml(p.description || "");
+
+      return `
+        <div class="seller-sale-card" data-managed-product-id="${id}">
+          <div class="seller-sale-top">
+            <div class="order-item-info">
+              <img src="${img}" alt="${name}" class="order-item-thumb" />
+              <div>
+                <strong>${name}</strong>
+                <div class="order-date">${category} • ${price} Birr</div>
+              </div>
+            </div>
+            <div class="manage-product-actions">
+              <button
+                type="button"
+                class="product-edit-btn"
+                data-edit-product-id="${id}"
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                class="product-delete-btn"
+                data-delete-product-id="${id}"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+          <form class="product-inline-edit-form" data-edit-form-id="${id}" style="display: none;">
+            <input type="text" class="edit-prod-name" value="${name}" placeholder="Product Name" required />
+            <input type="number" class="edit-prod-price" value="${price}" min="0" step="any" placeholder="Price" required />
+            <input type="text" class="edit-prod-desc" value="${desc}" placeholder="Description" />
+            <div class="manage-product-actions">
+              <button type="submit" class="ship-toggle-btn shipped">Save</button>
+              <button type="button" class="product-delete-btn" data-cancel-edit-id="${id}">Cancel</button>
+            </div>
+          </form>
+        </div>
+      `;
+    })
+    .join("");
+}
+
 export async function loadSellerConsole(explicitSellerId) {
   const containerEl = document.getElementById("seller-sales-container");
   const totalProductsEl = document.getElementById("seller-total-products");
   const totalSalesEl = document.getElementById("seller-total-sales");
   const totalRevenueEl = document.getElementById("seller-total-revenue");
-  const postedCountEl = document.getElementById("user-posted-count");
+  const pendingShipCountEl = document.getElementById("seller-pending-ship-count");
 
   let sellerId = explicitSellerId || getCurrentSession()?.user?.id || null;
   if (!sellerId && supabase) {
@@ -502,7 +785,8 @@ export async function loadSellerConsole(explicitSellerId) {
     if (totalProductsEl) totalProductsEl.innerText = "0";
     if (totalSalesEl) totalSalesEl.innerText = "0";
     if (totalRevenueEl) totalRevenueEl.innerText = "0 Birr";
-    if (postedCountEl) postedCountEl.innerText = "0";
+    if (pendingShipCountEl) pendingShipCountEl.innerText = "0";
+    renderManageProductsList([]);
     if (containerEl) {
       containerEl.innerHTML =
         '<p style="color: #777; font-size: 14px;">No sales yet.</p>';
@@ -512,16 +796,17 @@ export async function loadSellerConsole(explicitSellerId) {
 
   if (containerEl) {
     containerEl.innerHTML =
-      '<p style="color: #777; font-size: 14px;">Loading your sales...</p>';
+      '<p style="color: #777; font-size: 14px;">Loading sale alerts...</p>';
   }
 
-  const [productCount, salesResult] = await Promise.all([
-    getSellerProductCount(sellerId),
+  const [productsResult, salesResult] = await Promise.all([
+    getSellerProducts(sellerId),
     getSellerSales(sellerId),
   ]);
 
-  if (totalProductsEl) totalProductsEl.innerText = String(productCount);
-  if (postedCountEl) postedCountEl.innerText = String(productCount);
+  const sellerProducts = productsResult.products || [];
+  if (totalProductsEl) totalProductsEl.innerText = String(sellerProducts.length);
+  renderManageProductsList(sellerProducts);
 
   const { sales, error } = salesResult;
   if (error) {
@@ -541,22 +826,32 @@ export async function loadSellerConsole(explicitSellerId) {
       sum + Number(item.price_at_purchase || 0) * (Number(item.quantity) || 1),
     0
   );
+  const pendingShipmentSales = sales.filter((item) => !item.is_shipped);
 
   if (totalSalesEl) totalSalesEl.innerText = String(totalItemsSold);
   if (totalRevenueEl) totalRevenueEl.innerText = `${formatMoney(totalRevenue)} Birr`;
+  if (pendingShipCountEl) {
+    pendingShipCountEl.innerText = String(pendingShipmentSales.length);
+  }
 
   if (!containerEl) return;
 
   if (sales.length === 0) {
     containerEl.innerHTML = `
       <div class="orders-empty-state">
-        <p>No paid sales recorded yet for your uploaded crafts.</p>
+        <p>No paid orders waiting to be shipped yet.</p>
       </div>
     `;
     return;
   }
 
-  containerEl.innerHTML = sales
+  // Show unshipped sale alerts first, followed by shipped items
+  const orderedSales = [
+    ...pendingShipmentSales,
+    ...sales.filter((item) => item.is_shipped),
+  ];
+
+  containerEl.innerHTML = orderedSales
     .map((item) => {
       const productName = escapeHtml(item.products?.name || "Craft Item");
       const productImg = escapeHtml(
@@ -578,7 +873,7 @@ export async function loadSellerConsole(explicitSellerId) {
         : "";
 
       return `
-        <div class="seller-sale-card">
+        <div class="seller-sale-card ${isShipped ? "" : "sale-alert-pending"}">
           <div class="seller-sale-top">
             <div class="order-item-info">
               <img src="${productImg}" alt="${productName}" class="order-item-thumb" />
@@ -588,7 +883,7 @@ export async function loadSellerConsole(explicitSellerId) {
               </div>
             </div>
             <span class="order-status-badge ${isShipped ? "status-paid" : "status-pending"}">
-              ${isShipped ? "Shipped" : "Pending"}
+              ${isShipped ? "Shipped" : "Awaiting Shipment"}
             </span>
           </div>
           <div class="seller-sale-meta">
@@ -611,27 +906,14 @@ export async function loadSellerConsole(explicitSellerId) {
     .join("");
 }
 
-export function switchDashboardTab(tabId) {
-  const tabs = ["my-orders-section", "seller-console-section"];
-  tabs.forEach((id) => {
-    const section = document.getElementById(id);
-    if (section) section.style.display = id === tabId ? "block" : "none";
-  });
-
-  document.querySelectorAll(".dashboard-tab-btn").forEach((btn) => {
-    btn.classList.toggle(
-      "active",
-      btn.getAttribute("data-dashboard-tab") === tabId
-    );
-  });
-}
-
 export async function updateProfileUI(session) {
   const displayNameEl = document.getElementById("user-display-name");
   const displayEmailEl = document.getElementById("user-display-email");
   const roleBadgeEl = document.getElementById("user-role-badge");
-  const tabsEl = document.getElementById("dashboard-tabs");
-  const sellerSectionEl = document.getElementById("seller-console-section");
+  const avatarInitialEl = document.getElementById("dashboard-avatar-initial");
+  const sellerTabBtn = document.getElementById("seller-console-tab");
+  const settingsNameInput = document.getElementById("settings-full-name");
+  const settingsSellerCheckbox = document.getElementById("settings-is-seller");
 
   if (session?.user) {
     showAuthNotice("");
@@ -654,43 +936,51 @@ export async function updateProfileUI(session) {
       }
     }
 
+    const initial = (fullName[0] || user.email?.[0] || "G").toUpperCase();
+    if (avatarInitialEl) avatarInitialEl.innerText = initial;
+
     if (displayNameEl) {
       displayNameEl.innerText = fullName
-        ? `Welcome, ${fullName}!`
+        ? `Welcome back, ${fullName}`
         : "Welcome back!";
     }
     if (displayEmailEl) {
       displayEmailEl.innerText = user.email || "";
     }
     if (roleBadgeEl) {
-      roleBadgeEl.innerText = isSeller
-        ? "Account Type: Craftswoman / Seller"
-        : "Account Type: Buyer";
+      roleBadgeEl.innerText = isSeller ? "Craftswoman / Seller" : "Buyer";
     }
 
-    if (tabsEl) {
-      tabsEl.style.display = isSeller ? "flex" : "none";
+    if (settingsNameInput) settingsNameInput.value = fullName;
+    if (settingsSellerCheckbox) settingsSellerCheckbox.checked = isSeller;
+
+    if (sellerTabBtn) {
+      sellerTabBtn.style.display = isSeller ? "inline-flex" : "none";
     }
 
     if (isSeller) {
-      await Promise.all([loadUserOrders(user.id), loadSellerConsole(user.id)]);
+      await Promise.all([
+        loadUserOrders(user.id),
+        loadSavedItems(user.id),
+        loadSellerConsole(user.id),
+      ]);
     } else {
-      if (sellerSectionEl) sellerSectionEl.style.display = "none";
-      switchDashboardTab("my-orders-section");
-      const postedCountEl = document.getElementById("user-posted-count");
-      if (postedCountEl) postedCountEl.innerText = "0";
-      await loadUserOrders(user.id);
+      switchDashboardTab("my-activity-tab");
+      await Promise.all([loadUserOrders(user.id), loadSavedItems(user.id)]);
     }
   } else {
     if (displayNameEl) displayNameEl.innerText = "Welcome back!";
     if (displayEmailEl) displayEmailEl.innerText = "";
-    if (roleBadgeEl) roleBadgeEl.innerText = "";
-    if (tabsEl) tabsEl.style.display = "none";
-    if (sellerSectionEl) sellerSectionEl.style.display = "none";
-    switchDashboardTab("my-orders-section");
+    if (roleBadgeEl) roleBadgeEl.innerText = "Buyer";
+    if (sellerTabBtn) sellerTabBtn.style.display = "none";
+    switchDashboardTab("my-activity-tab");
     const banner = document.getElementById("order-success-banner");
     if (banner) banner.style.display = "none";
-    await Promise.all([loadUserOrders(null), loadSellerConsole(null)]);
+    await Promise.all([
+      loadUserOrders(null),
+      loadSavedItems(null),
+      loadSellerConsole(null),
+    ]);
 
     const loginCard = document.getElementById("auth-login");
     const noticeEl = document.getElementById("auth-redirect-msg");
@@ -713,7 +1003,10 @@ export async function handleSignup() {
   setInlineError("signup-error-line", "");
 
   if (!name || !email || !password) {
-    setInlineError("signup-error", "Please fill in your name, email, and password.");
+    setInlineError(
+      "signup-error",
+      "Please fill in your name, email, and password."
+    );
     return;
   }
 
@@ -836,16 +1129,28 @@ export function initProfileAuth() {
       const tabId = tabBtn.getAttribute("data-dashboard-tab");
       if (tabId) {
         switchDashboardTab(tabId);
-        if (tabId === "seller-console-section") {
+        if (tabId === "shop-manager-tab") {
           loadSellerConsole();
         } else {
           loadUserOrders();
+          loadSavedItems();
         }
       }
       return;
     }
 
-    const shipBtn = e.target.closest(".ship-toggle-btn");
+    if (e.target.closest("[data-open-settings]")) {
+      openDashboardView("settings");
+      return;
+    }
+
+    if (e.target.closest("#close-settings-btn")) {
+      const settingsSection = document.getElementById("account-settings-section");
+      if (settingsSection) settingsSection.style.display = "none";
+      return;
+    }
+
+    const shipBtn = e.target.closest(".ship-toggle-btn[data-order-item-id]");
     if (shipBtn) {
       const orderItemId = shipBtn.getAttribute("data-order-item-id");
       const currentlyShipped = shipBtn.getAttribute("data-shipped") === "true";
@@ -868,6 +1173,128 @@ export function initProfileAuth() {
       }
 
       await loadSellerConsole();
+      return;
+    }
+
+    const editBtn = e.target.closest("[data-edit-product-id]");
+    if (editBtn) {
+      const productId = editBtn.getAttribute("data-edit-product-id");
+      const form = document.querySelector(`[data-edit-form-id="${productId}"]`);
+      if (form) {
+        form.style.display = form.style.display === "none" ? "flex" : "none";
+      }
+      return;
+    }
+
+    const cancelEditBtn = e.target.closest("[data-cancel-edit-id]");
+    if (cancelEditBtn) {
+      const productId = cancelEditBtn.getAttribute("data-cancel-edit-id");
+      const form = document.querySelector(`[data-edit-form-id="${productId}"]`);
+      if (form) form.style.display = "none";
+      return;
+    }
+
+    const deleteBtn = e.target.closest("[data-delete-product-id]");
+    if (deleteBtn) {
+      const productId = deleteBtn.getAttribute("data-delete-product-id");
+      if (!productId) return;
+      if (!confirm("Delete this product listing? This cannot be undone.")) return;
+
+      deleteBtn.disabled = true;
+      const { error } = await deleteSellerProduct(productId);
+      if (error) {
+        alert(`Could not delete product: ${error.message}`);
+        deleteBtn.disabled = false;
+        return;
+      }
+
+      await Promise.all([loadSellerConsole(), loadProductCatalog()]);
+      return;
+    }
+
+    const removeSavedBtn = e.target.closest("[data-remove-saved-id]");
+    if (removeSavedBtn) {
+      const productId = removeSavedBtn.getAttribute("data-remove-saved-id");
+      const session = getCurrentSession();
+      if (!session?.user || !productId) return;
+      await toggleSavedItem(session.user.id, productId);
+      await loadSavedItems(session.user.id);
+    }
+  });
+
+  document.addEventListener("submit", async (e) => {
+    const editForm = e.target.closest(".product-inline-edit-form");
+    if (editForm) {
+      e.preventDefault();
+      const productId = editForm.getAttribute("data-edit-form-id");
+      const name = editForm.querySelector(".edit-prod-name")?.value.trim() || "";
+      const price = Number(editForm.querySelector(".edit-prod-price")?.value);
+      const description =
+        editForm.querySelector(".edit-prod-desc")?.value.trim() || "";
+
+      if (!name || !Number.isFinite(price) || price < 0) {
+        alert("Please provide a valid name and price.");
+        return;
+      }
+
+      const { error } = await updateSellerProduct(productId, {
+        name,
+        price,
+        description,
+      });
+
+      if (error) {
+        alert(`Failed to update product: ${error.message}`);
+        return;
+      }
+
+      await Promise.all([loadSellerConsole(), loadProductCatalog()]);
+      return;
+    }
+
+    if (e.target?.id === "account-settings-form") {
+      e.preventDefault();
+      const session = getCurrentSession();
+      if (!session?.user || !supabase) return;
+
+      const fullName =
+        document.getElementById("settings-full-name")?.value.trim() || "";
+      const isSeller = Boolean(
+        document.getElementById("settings-is-seller")?.checked
+      );
+      const statusMsg = document.getElementById("settings-status-msg");
+
+      const { error: authErr } = await supabase.auth.updateUser({
+        data: { full_name: fullName, is_seller: isSeller },
+      });
+
+      const { error: profErr } = await supabase.from("profiles").upsert(
+        {
+          id: session.user.id,
+          email: session.user.email,
+          full_name: fullName,
+          is_seller: isSeller,
+          role: isSeller ? "seller" : "buyer",
+        },
+        { onConflict: "id" }
+      );
+
+      if (statusMsg) {
+        if (authErr || profErr) {
+          statusMsg.innerText = (authErr || profErr).message;
+          statusMsg.style.color = "#ce3a3a";
+        } else {
+          statusMsg.innerText = "Account settings saved!";
+          statusMsg.style.color = "#064E3B";
+        }
+        statusMsg.style.display = "block";
+      }
+
+      const { data: refreshed } = await supabase.auth.getSession();
+      if (refreshed?.session) {
+        setCurrentSession(refreshed.session);
+        await updateProfileUI(refreshed.session);
+      }
     }
   });
 

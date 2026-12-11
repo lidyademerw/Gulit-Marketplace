@@ -1,5 +1,12 @@
 import { closeCategoryMenu } from "../components/CategoryMenu.js";
 import {
+  getSectionByHash,
+  getSectionByPageId,
+  loadCategoryProducts,
+  loadProductCatalog,
+} from "../components/ProductCatalog.js";
+import {
+  loadSavedItems,
   loadSellerConsole,
   loadUserOrders,
   showAuthNotice,
@@ -18,6 +25,23 @@ async function checkAuthenticated() {
     return true;
   }
   return false;
+}
+
+function updateUrlHash(targetId) {
+  const categorySection = getSectionByPageId(targetId);
+  let hash = "";
+
+  if (categorySection) {
+    hash = `#${categorySection.hash}`;
+  } else if (targetId === "home-section") {
+    hash = "#home";
+  } else if (targetId === "info-page") {
+    hash = "#info";
+  }
+
+  if (hash && window.location.hash !== hash) {
+    window.history.replaceState(null, "", `/${hash}`);
+  }
 }
 
 export async function showPage(targetId) {
@@ -45,8 +69,9 @@ export async function showPage(targetId) {
         resolvedTarget === "profile-page" ? "block" : "none";
     if (resolvedTarget === "profile-page" && (await checkAuthenticated())) {
       loadUserOrders();
-      const tabsEl = document.getElementById("dashboard-tabs");
-      if (tabsEl && tabsEl.style.display !== "none") {
+      loadSavedItems();
+      const sellerTabBtn = document.getElementById("seller-console-tab");
+      if (sellerTabBtn && sellerTabBtn.style.display !== "none") {
         loadSellerConsole();
       }
     }
@@ -59,8 +84,30 @@ export async function showPage(targetId) {
     if (upload) upload.style.display = "none";
     if (profile) profile.style.display = "none";
 
+    const searchSection = document.getElementById("search-results-page");
     const sections = market.querySelectorAll(".page-section, .hero");
-    sections.forEach((s) => (s.style.display = "block"));
+
+    if (resolvedTarget === "search-results-page") {
+      sections.forEach((s) => {
+        s.style.display = s.id === "search-results-page" ? "block" : "none";
+      });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    sections.forEach((s) => {
+      s.style.display = s.id === "search-results-page" ? "none" : "block";
+    });
+    if (searchSection) searchSection.style.display = "none";
+
+    updateUrlHash(resolvedTarget);
+
+    const categorySection = getSectionByPageId(resolvedTarget);
+    if (categorySection) {
+      await loadCategoryProducts(categorySection.category);
+    } else if (resolvedTarget === "home-section") {
+      await loadProductCatalog();
+    }
 
     const targetElement = document.getElementById(resolvedTarget);
     if (targetElement) {
@@ -86,6 +133,13 @@ export function initNavigation() {
     if (targetId) {
       showPage(targetId);
       closeCategoryMenu();
+    }
+  });
+
+  window.addEventListener("hashchange", () => {
+    const section = getSectionByHash(window.location.hash);
+    if (section) {
+      showPage(section.id);
     }
   });
 }

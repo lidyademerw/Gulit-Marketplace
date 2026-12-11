@@ -9,8 +9,8 @@ export function CategoryMenu() {
 
       <!-- Submenu: Contains the actual links -->
       <div class="submenu" id="cultural-menu">
-        <a href="#" class="sub-item" data-page="mesob-page">ሙሶብ (Mesob)</a>
-        <a href="#" class="sub-item" data-page="shkla-page">ሸክላ (Shkla)</a>
+        <a href="#mesob" class="sub-item" data-page="mesob-page">ሙሶብ (Mesob)</a>
+        <a href="#shkla" class="sub-item" data-page="shkla-page">ሸክላ (Shkla)</a>
       </div>
     </li>
   `;

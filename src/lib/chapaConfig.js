@@ -2,6 +2,17 @@ export const chapaPublicKey = (
   import.meta.env.VITE_CHAPA_PUBLIC_KEY || ""
 ).trim();
 
+const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || "")
+  .trim()
+  .replace(/\/+$/, "");
+
+export const chapaWebhookUrl = (
+  import.meta.env.VITE_CHAPA_WEBHOOK_URL ||
+  (supabaseUrl && !supabaseUrl.includes("your-project-id")
+    ? `${supabaseUrl}/functions/v1/chapa-webhook`
+    : "")
+).trim();
+
 const PLACEHOLDER_KEYS = new Set([
   "pk_test_your-chapa-public-key",
   "CHAPUBK_TEST-your-chapa-public-key",

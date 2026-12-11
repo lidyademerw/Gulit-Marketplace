@@ -1,5 +1,9 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabaseClient.js";
-import { chapaPublicKey, isChapaConfigured } from "../lib/chapaConfig.js";
+import {
+  chapaPublicKey,
+  chapaWebhookUrl,
+  isChapaConfigured,
+} from "../lib/chapaConfig.js";
 import { getCurrentSession, setCurrentSession } from "../lib/authState.js";
 import { showPage } from "../utils/navigation.js";
 import {
@@ -74,17 +78,8 @@ export function CartSidebar() {
         </div>
         <button
           id="checkout-now-btn"
+          class="checkout-btn-primary"
           onclick="checkoutNow()"
-          style="
-            width: 100%;
-            padding: 15px;
-            background: #f2994a;
-            color: white;
-            border: none;
-            border-radius: 10px;
-            font-weight: bold;
-            cursor: pointer;
-          "
         >
           Checkout Now
         </button>
@@ -139,6 +134,13 @@ export function updateCartUI() {
   });
   totalDisplay.innerText = total + " Birr";
   itemData.price = total;
+
+  const navCountEl = document.getElementById("nav-cart-count");
+  if (navCountEl) {
+    const totalCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+    navCountEl.innerText = String(totalCount);
+    navCountEl.style.display = totalCount > 0 ? "inline-flex" : "none";
+  }
 }
 
 export function addToCart(btn) {
@@ -149,7 +151,9 @@ export function addToCart(btn) {
   const name = btn.getAttribute("data-name") || "Product";
   const rawPrice = btn.getAttribute("data-price") || "0";
   const price = Number(rawPrice.replace(/,/g, "")) || 0;
-  const imgEl = btn.closest(".product-card")?.querySelector("img");
+  const imgEl = btn
+    .closest(".product-card, .seller-sale-card")
+    ?.querySelector("img");
   const img = imgEl?.getAttribute("src") || imgEl?.src || "";
 
   const existing = cart.find(
@@ -195,7 +199,7 @@ async function handlePaymentVerification(orderId, txRef, userId) {
   if (supabase && orderId) {
     const { error } = await supabase
       .from("orders")
-      .update({ status: "paid" })
+      .update({ status: "Paid" })
       .eq("id", orderId)
       .eq("tx_ref", txRef);
 
@@ -348,6 +352,7 @@ export async function checkoutNow() {
     email: "test@gmail.com",
     first_name: "Test",
     last_name: "User",
+    ...(chapaWebhookUrl ? { callback_url: chapaWebhookUrl } : {}),
   };
 
   const onSuccessHandler = async function (data) {
@@ -397,6 +402,9 @@ export async function checkoutNow() {
         email: payload.email,
         first_name: payload.first_name,
         last_name: payload.last_name,
+        ...(chapaWebhookUrl
+          ? { callback_url: chapaWebhookUrl, callbackUrl: chapaWebhookUrl }
+          : {}),
         container: "chapa-inline-form",
         onSuccessfulPayment: onSuccessHandler,
         onSuccess: onSuccessHandler,

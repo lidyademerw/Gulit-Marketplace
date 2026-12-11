@@ -22,7 +22,8 @@ create index if not exists products_seller_id_idx on public.products (seller_id)
 alter table public.products enable row level security;
 
 grant usage on schema public to anon, authenticated, service_role;
-grant select, insert on table public.products to anon, authenticated;
+grant select, insert on table public.products to anon;
+grant select, insert, update, delete on table public.products to authenticated;
 grant all on table public.products to service_role;
 
 -- Allow anyone (anon & authenticated) to read products in the storefront
@@ -40,6 +41,21 @@ create policy "Allow insert for seeding and uploads"
   for insert
   to public
   with check (true);
+
+drop policy if exists "Sellers can update their own products" on public.products;
+create policy "Sellers can update their own products"
+  on public.products
+  for update
+  to authenticated
+  using (auth.uid() = seller_id)
+  with check (auth.uid() = seller_id);
+
+drop policy if exists "Sellers can delete their own products" on public.products;
+create policy "Sellers can delete their own products"
+  on public.products
+  for delete
+  to authenticated
+  using (auth.uid() = seller_id);
 
 -- PROFILES TABLE (Linked to Supabase Auth)
 
@@ -137,21 +153,27 @@ create policy "Authenticated users can upload product images"
   to authenticated
   with check (bucket_id = 'product-images');
 
--- ==========================================
 -- ORDERS & ORDER ITEMS TABLES (With RLS)
--- ==========================================
+
 create table if not exists public.orders (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   buyer_email text,
   total_amount numeric not null check (total_amount >= 0),
-  status text not null default 'pending' check (status in ('pending', 'paid', 'failed')),
+  status text not null default 'pending',
   tx_ref text not null unique,
   created_at timestamptz not null default now()
 );
 
 alter table public.orders
   add column if not exists buyer_email text;
+
+alter table public.orders
+  drop constraint if exists orders_status_check;
+
+alter table public.orders
+  add constraint orders_status_check
+  check (lower(status) in ('pending', 'paid', 'failed'));
 
 create index if not exists orders_user_id_idx on public.orders (user_id);
 create index if not exists orders_tx_ref_idx on public.orders (tx_ref);
@@ -167,8 +189,12 @@ create table if not exists public.order_items (
   product_id uuid not null references public.products(id) on delete restrict,
   quantity int not null default 1 check (quantity > 0),
   price_at_purchase numeric not null check (price_at_purchase >= 0),
+  status text not null default 'Pending',
   is_shipped boolean not null default false
 );
+
+alter table public.order_items
+  add column if not exists status text not null default 'Pending';
 
 alter table public.order_items
   add column if not exists is_shipped boolean not null default false;
@@ -275,3 +301,40 @@ create policy "Sellers can update shipment status on their items"
         and p.seller_id = auth.uid()
     )
   );
+
+-- ==========================================
+-- SAVED ITEMS / WISHLIST TABLE (With RLS)
+-- ==========================================
+create table if not exists public.saved_items (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  product_id uuid not null references public.products(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  unique (user_id, product_id)
+);
+
+alter table public.saved_items enable row level security;
+
+grant select, insert, delete on table public.saved_items to authenticated;
+grant all on table public.saved_items to service_role;
+
+drop policy if exists "Users can view their own saved items" on public.saved_items;
+create policy "Users can view their own saved items"
+  on public.saved_items
+  for select
+  to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "Users can save items" on public.saved_items;
+create policy "Users can save items"
+  on public.saved_items
+  for insert
+  to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users can remove saved items" on public.saved_items;
+create policy "Users can remove saved items"
+  on public.saved_items
+  for delete
+  to authenticated
+  using (auth.uid() = user_id);

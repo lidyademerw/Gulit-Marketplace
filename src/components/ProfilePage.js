@@ -197,7 +197,12 @@ export function ProfilePage() {
         </div>
 
         <!-- SCREEN 4: DASHBOARD (Shows when logged in) -->
-        <div id="auth-dashboard" class="auth-card" style="display: none">
+        <div id="auth-dashboard" class="auth-card" style="display: none; max-width: 520px;">
+          <div id="order-success-banner" class="order-success-banner" style="display: none;">
+            <div class="success-checkmark">✓</div>
+            <h3>Payment Successful!</h3>
+            <p id="order-success-text">Thank you for supporting Ethiopian craftswomen.</p>
+          </div>
           <div class="auth-logo">👤</div>
           <h2 id="user-display-name">Welcome back!</h2>
           <p id="user-display-email" style="color: #555; font-weight: 600; margin-bottom: 8px;"></p>
@@ -212,9 +217,17 @@ export function ProfilePage() {
             "
           >
             <h4>Your Stats:</h4>
-            <p>🛍️ Orders: 0</p>
+            <p>🛍️ Orders: <span id="user-orders-count">0</span></p>
             <p>📦 Posted Items: 0</p>
           </div>
+
+          <div id="my-orders-section" class="my-orders-section">
+            <h3 style="margin: 0 0 12px 0; text-align: left; font-size: 18px;">My Orders</h3>
+            <div id="my-orders-list" class="my-orders-list">
+              <p style="color: #777; font-size: 14px;">Loading your orders...</p>
+            </div>
+          </div>
+
           <p id="login-error-line" class="auth-error-text"></p>
           <button
             class="auth-btn-primary"
@@ -266,6 +279,110 @@ function setInlineError(elementId, message) {
   }
 }
 
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export function showOrderSuccessBanner(txRef) {
+  const banner = document.getElementById("order-success-banner");
+  const textEl = document.getElementById("order-success-text");
+  if (!banner) return;
+  if (textEl) {
+    textEl.innerText = txRef
+      ? `Order ${txRef} confirmed! Thank you for supporting Ethiopian craftswomen.`
+      : "Thank you for supporting Ethiopian craftswomen.";
+  }
+  banner.style.display = "block";
+}
+
+export async function loadUserOrders(userId) {
+  const listEl = document.getElementById("my-orders-list");
+  const countEl = document.getElementById("user-orders-count");
+  if (!listEl) return;
+
+  if (!supabase || !userId) {
+    listEl.innerHTML =
+      '<p style="color: #777; font-size: 14px;">No orders yet.</p>';
+    if (countEl) countEl.innerText = "0";
+    return;
+  }
+
+  const { data: orders, error } = await supabase
+    .from("orders")
+    .select(
+      `
+      id,
+      tx_ref,
+      total_amount,
+      status,
+      created_at,
+      order_items (
+        id,
+        quantity,
+        price_at_purchase,
+        products ( name, image_url )
+      )
+    `
+    )
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    console.error("Failed to fetch orders:", error.message);
+    listEl.innerHTML =
+      '<p style="color: #ce3a3a; font-size: 13px;">Could not load orders right now.</p>';
+    return;
+  }
+
+  if (countEl) countEl.innerText = String(orders?.length || 0);
+
+  if (!orders || orders.length === 0) {
+    listEl.innerHTML =
+      '<p style="color: #777; font-size: 14px;">You have not placed any orders yet.</p>';
+    return;
+  }
+
+  listEl.innerHTML = orders
+    .map((order) => {
+      const dateLabel = new Date(order.created_at).toLocaleDateString();
+      const status = escapeHtml(order.status || "pending");
+      const itemsHtml = (order.order_items || [])
+        .map((item) => {
+          const productName = escapeHtml(item.products?.name || "Item");
+          return `<div class="order-item-row">
+            <span>${productName} × ${item.quantity}</span>
+            <span>${item.price_at_purchase} Birr</span>
+          </div>`;
+        })
+        .join("");
+
+      return `
+        <div class="order-card">
+          <div class="order-card-header">
+            <div>
+              <strong>${escapeHtml(order.tx_ref)}</strong>
+              <div style="font-size: 12px; color: #777;">${dateLabel}</div>
+            </div>
+            <span class="order-status-badge status-${status}">${status.toUpperCase()}</span>
+          </div>
+          <div class="order-items-list">
+            ${itemsHtml || '<div class="order-item-row"><span>Order items recorded</span></div>'}
+          </div>
+          <div class="order-card-footer">
+            <span>Total</span>
+            <strong>${order.total_amount} Birr</strong>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
 export async function updateProfileUI(session) {
   const displayNameEl = document.getElementById("user-display-name");
   const displayEmailEl = document.getElementById("user-display-email");
@@ -305,10 +422,15 @@ export async function updateProfileUI(session) {
         ? "Account Type: Craftswoman / Seller"
         : "Account Type: Buyer";
     }
+
+    await loadUserOrders(user.id);
   } else {
     if (displayNameEl) displayNameEl.innerText = "Welcome back!";
     if (displayEmailEl) displayEmailEl.innerText = "";
     if (roleBadgeEl) roleBadgeEl.innerText = "";
+    const banner = document.getElementById("order-success-banner");
+    if (banner) banner.style.display = "none";
+    await loadUserOrders(null);
 
     const loginCard = document.getElementById("auth-login");
     const noticeEl = document.getElementById("auth-redirect-msg");

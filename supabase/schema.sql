@@ -36,9 +36,8 @@ create policy "Allow insert for seeding and uploads"
   to public
   with check (true);
 
--- ==========================================
 -- PROFILES TABLE (Linked to Supabase Auth)
--- ==========================================
+
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   email text,
@@ -111,9 +110,8 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
--- ==========================================
 -- SUPABASE STORAGE BUCKET (product-images)
--- ==========================================
+
 insert into storage.buckets (id, name, public)
 values ('product-images', 'product-images', true)
 on conflict (id) do update set public = true;
@@ -133,3 +131,88 @@ create policy "Authenticated users can upload product images"
   for insert
   to authenticated
   with check (bucket_id = 'product-images');
+
+-- ==========================================
+-- ORDERS & ORDER ITEMS TABLES (With RLS)
+-- ==========================================
+create table if not exists public.orders (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  total_amount numeric not null check (total_amount >= 0),
+  status text not null default 'pending' check (status in ('pending', 'paid', 'failed')),
+  tx_ref text not null unique,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists orders_user_id_idx on public.orders (user_id);
+create index if not exists orders_tx_ref_idx on public.orders (tx_ref);
+
+alter table public.orders enable row level security;
+
+grant select, insert, update on table public.orders to authenticated;
+grant all on table public.orders to service_role;
+
+drop policy if exists "Users can view their own orders" on public.orders;
+create policy "Users can view their own orders"
+  on public.orders
+  for select
+  to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists "Users can create their own orders" on public.orders;
+create policy "Users can create their own orders"
+  on public.orders
+  for insert
+  to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists "Users can update their own orders" on public.orders;
+create policy "Users can update their own orders"
+  on public.orders
+  for update
+  to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+create table if not exists public.order_items (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references public.orders(id) on delete cascade,
+  product_id uuid not null references public.products(id) on delete restrict,
+  quantity int not null default 1 check (quantity > 0),
+  price_at_purchase numeric not null check (price_at_purchase >= 0)
+);
+
+create index if not exists order_items_order_id_idx on public.order_items (order_id);
+
+alter table public.order_items enable row level security;
+
+grant select, insert on table public.order_items to authenticated;
+grant all on table public.order_items to service_role;
+
+drop policy if exists "Users can view their own order items" on public.order_items;
+create policy "Users can view their own order items"
+  on public.order_items
+  for select
+  to authenticated
+  using (
+    exists (
+      select 1
+      from public.orders o
+      where o.id = order_id
+        and o.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "Users can insert their own order items" on public.order_items;
+create policy "Users can insert their own order items"
+  on public.order_items
+  for insert
+  to authenticated
+  with check (
+    exists (
+      select 1
+      from public.orders o
+      where o.id = order_id
+        and o.user_id = auth.uid()
+    )
+  );

@@ -1636,3 +1636,121 @@ html {
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
   pointer-events: auto !important; 
 }
+
+/* --- POST-PAYMENT SUCCESS BANNER & MY ORDERS --- */
+@keyframes gulitPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(-8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.order-success-banner {
+  background: linear-gradient(135deg, #e9f7ef 0%, #d4efdf 100%);
+  border: 1px solid #2d8a3d;
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 18px;
+  color: #1e7e34;
+  animation: gulitPopIn 0.35s ease-out;
+}
+
+.order-success-banner h3 {
+  margin: 6px 0 4px 0;
+  font-size: 18px;
+}
+
+.order-success-banner p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.success-checkmark {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #2d8a3d;
+  color: white;
+  font-size: 24px;
+  font-weight: bold;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.my-orders-section {
+  margin: 20px 0;
+  text-align: left;
+}
+
+.my-orders-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.order-card {
+  background: #fafafa;
+  border: 1px solid #e5e5e5;
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.order-card-header,
+.order-card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.order-card-header {
+  margin-bottom: 8px;
+}
+
+.order-card-footer {
+  border-top: 1px solid #eee;
+  padding-top: 8px;
+  margin-top: 8px;
+  font-size: 14px;
+}
+
+.order-items-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: #444;
+}
+
+.order-item-row {
+  display: flex;
+  justify-content: space-between;
+}
+
+.order-status-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.order-status-badge.status-paid {
+  background: #d4efdf;
+  color: #1e7e34;
+}
+
+.order-status-badge.status-pending {
+  background: #fff3cd;
+  color: #856404;
+}
+
+.order-status-badge.status-failed {
+  background: #fdecea;
+  color: #ce3a3a;
+}

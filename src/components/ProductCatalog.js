@@ -63,6 +63,7 @@ function renderProductCard(product) {
       </div>
       <button
         class="cart-btn"
+        data-id="${escapeHtml(product.id)}"
         data-name="${name}"
         data-price="${priceValue}"
       >

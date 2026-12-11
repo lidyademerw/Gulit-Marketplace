@@ -1,3 +1,13 @@
+import { supabase, isSupabaseConfigured } from "../lib/supabaseClient.js";
+import { getCurrentSession, setCurrentSession } from "../lib/authState.js";
+import { showPage } from "../utils/navigation.js";
+import {
+  loadUserOrders,
+  showAuthNotice,
+  showAuthScreen,
+  showOrderSuccessBanner,
+} from "./ProfilePage.js";
+
 let cart = [];
 let itemData = { name: "Order", price: 0 };
 
@@ -62,6 +72,7 @@ export function CartSidebar() {
           <span id="cart-total-price">0 Birr</span>
         </div>
         <button
+          id="checkout-now-btn"
           onclick="checkoutNow()"
           style="
             width: 100%;
@@ -74,7 +85,7 @@ export function CartSidebar() {
             cursor: pointer;
           "
         >
-          Buy Now
+          Checkout Now
         </button>
       </div>
     </div>
@@ -112,13 +123,15 @@ export function updateCartUI() {
   list.innerHTML = "";
   let total = 0;
   cart.forEach((item, index) => {
-    total += item.price;
+    const lineTotal = item.price * item.quantity;
+    total += lineTotal;
     list.innerHTML += `
       <div style="display:flex; gap:15px; margin-bottom:15px; align-items:center; border-bottom:1px solid #eee; padding-bottom:10px;">
         <img src="${item.img}" style="width:60px; height:60px; border-radius:8px; object-fit:cover;">
         <div style="flex:1;">
           <h4 style="margin:0; font-size:14px;">${item.name}</h4>
-          <p style="margin:5px 0; color:#2d8a3d; font-weight:bold;">${item.price} ETB</p>
+          <p style="margin:4px 0; color:#555; font-size:12px;">Qty: ${item.quantity}</p>
+          <p style="margin:4px 0; color:#2d8a3d; font-weight:bold;">${lineTotal} ETB</p>
           <button onclick="removeItem(${index})" style="color:red; background:none; border:none; cursor:pointer; font-size:12px;">Remove</button>
         </div>
       </div>`;
@@ -128,11 +141,27 @@ export function updateCartUI() {
 }
 
 export function addToCart(btn) {
-  const name = btn.getAttribute("data-name");
+  const productId =
+    btn.getAttribute("data-id") ||
+    btn.closest(".product-card")?.getAttribute("data-id") ||
+    null;
+  const name = btn.getAttribute("data-name") || "Product";
   const rawPrice = btn.getAttribute("data-price") || "0";
-  const price = parseInt(rawPrice.replace(/,/g, ""), 10);
+  const price = Number(rawPrice.replace(/,/g, "")) || 0;
   const img = btn.closest(".product-card")?.querySelector("img")?.src || "";
-  cart.push({ name, price, img });
+
+  const existing = cart.find(
+    (item) =>
+      (productId && item.productId === productId) ||
+      (!productId && item.name === name && item.price === price)
+  );
+
+  if (existing) {
+    existing.quantity += 1;
+  } else {
+    cart.push({ productId, name, price, img, quantity: 1 });
+  }
+
   updateCartUI();
   toggleCart();
 }
@@ -142,34 +171,186 @@ export function removeItem(index) {
   updateCartUI();
 }
 
-export function checkoutNow() {
-  if (cart.length === 0) return alert("Your cart is empty!");
-  toggleCart();
+async function getAuthenticatedSession() {
+  const cached = getCurrentSession();
+  if (cached?.user) return cached;
+  if (!supabase) return null;
+
+  const { data } = await supabase.auth.getSession();
+  if (data?.session?.user) {
+    setCurrentSession(data.session);
+    return data.session;
+  }
+  return null;
+}
+
+/**
+ * Verifies payment completion and updates the Supabase order status.
+ * Note: Direct calls to Chapa's /v1/transaction/verify/:tx_ref require a secret key
+ * and should be routed through a backend/Edge Function in production.
+ */
+async function handlePaymentVerification(orderId, txRef, userId) {
+  if (supabase && orderId) {
+    const { error } = await supabase
+      .from("orders")
+      .update({ status: "paid" })
+      .eq("id", orderId)
+      .eq("tx_ref", txRef);
+
+    if (error) {
+      console.error("Failed to update order status to paid:", error.message);
+    }
+  }
+
+  cart = [];
+  updateCartUI();
+
   const wrapper = document.getElementById("chapa-master-wrapper");
-  if (!wrapper) return;
+  if (wrapper) wrapper.style.display = "none";
+  document.body.style.overflow = "auto";
+
+  await showPage("profile-page");
+  showAuthScreen("auth-dashboard");
+  showOrderSuccessBanner(txRef);
+  await loadUserOrders(userId);
+
+  const ordersSection = document.getElementById("my-orders-section");
+  if (ordersSection) {
+    setTimeout(() => {
+      ordersSection.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 100);
+  }
+}
+
+export async function checkoutNow() {
+  if (cart.length === 0) {
+    alert("Your cart is empty!");
+    return;
+  }
+
+  const session = await getAuthenticatedSession();
+  if (!session?.user) {
+    toggleCart();
+    await showPage("profile-page");
+    showAuthScreen("auth-login");
+    showAuthNotice("Please login to complete your checkout");
+    return;
+  }
+
+  if (!isSupabaseConfigured || !supabase) {
+    alert("Supabase is not configured. Please check your .env file.");
+    return;
+  }
+
+  const checkoutBtn = document.getElementById("checkout-now-btn");
+  const originalText = checkoutBtn?.innerText || "Checkout Now";
+  if (checkoutBtn) {
+    checkoutBtn.disabled = true;
+    checkoutBtn.innerText = "Preparing order...";
+  }
+
+  const txRef = `GULIT-ORDER-${Date.now()}`;
+  const totalAmount = cart.reduce(
+    (sum, item) => sum + item.price * item.quantity,
+    0
+  );
+
+  let createdOrder = null;
+
+  try {
+    const { data: orderData, error: orderError } = await supabase
+      .from("orders")
+      .insert([
+        {
+          user_id: session.user.id,
+          total_amount: totalAmount,
+          status: "pending",
+          tx_ref: txRef,
+        },
+      ])
+      .select("id, tx_ref")
+      .single();
+
+    if (orderError || !orderData) {
+      alert(`Could not create order: ${orderError?.message || "Unknown error"}`);
+      return;
+    }
+
+    createdOrder = orderData;
+
+    const orderItemsPayload = cart
+      .filter((item) => Boolean(item.productId))
+      .map((item) => ({
+        order_id: orderData.id,
+        product_id: item.productId,
+        quantity: item.quantity,
+        price_at_purchase: item.price,
+      }));
+
+    if (orderItemsPayload.length > 0) {
+      const { error: itemsError } = await supabase
+        .from("order_items")
+        .insert(orderItemsPayload);
+
+      if (itemsError) {
+        alert(`Could not save order items: ${itemsError.message}`);
+        return;
+      }
+    }
+  } finally {
+    if (checkoutBtn) {
+      checkoutBtn.disabled = false;
+      checkoutBtn.innerText = originalText;
+    }
+  }
+
+  toggleCart();
+
+  const wrapper = document.getElementById("chapa-master-wrapper");
+  const chapaForm = document.getElementById("chapa-inline-form");
+  if (!wrapper || !chapaForm) return;
+
+  chapaForm.innerHTML = "";
   wrapper.style.display = "flex";
   document.body.style.overflow = "hidden";
+
+  let paymentCompleted = false;
+
   try {
     const chapa = new window.ChapaCheckout({
       publicKey: "pk_test_CHAPUBK_TEST-gwpvAaGZ3r8JvsO5kb9rDAocxYNOOI9G",
-      amount: itemData.price.toString(),
+      amount: totalAmount.toString(),
       currency: "ETB",
-      txRef: "gulit-" + Date.now(),
-      email: "customer@gmail.com",
-      firstName: "Gulit",
+      txRef: createdOrder.tx_ref,
+      email: session.user.email || "customer@gmail.com",
+      firstName: session.user.user_metadata?.full_name || "Gulit",
       container: "chapa-inline-form",
-      onSuccessfulPayment: () => {
-        alert("Payment Success!");
-        location.reload();
+      onSuccessfulPayment: async () => {
+        paymentCompleted = true;
+        await handlePaymentVerification(
+          createdOrder.id,
+          createdOrder.tx_ref,
+          session.user.id
+        );
       },
-      onClose: () => {
+      onClose: async () => {
         wrapper.style.display = "none";
         document.body.style.overflow = "auto";
+        if (!paymentCompleted && supabase && createdOrder?.id) {
+          await supabase
+            .from("orders")
+            .update({ status: "failed" })
+            .eq("id", createdOrder.id)
+            .eq("tx_ref", createdOrder.tx_ref);
+          await loadUserOrders(session.user.id);
+        }
       },
     });
     chapa.initialize();
   } catch (e) {
-    console.error(e);
+    console.error("Chapa initialization failed:", e);
+    wrapper.style.display = "none";
+    document.body.style.overflow = "auto";
   }
 }
 

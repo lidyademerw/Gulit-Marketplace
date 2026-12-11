@@ -6,6 +6,7 @@ import {
 } from "../lib/chapaConfig.js";
 import { getCurrentSession, setCurrentSession } from "../lib/authState.js";
 import { showPage } from "../utils/navigation.js";
+import { normalizeImageUrl } from "./ProductCatalog.js";
 import {
   loadUserOrders,
   showAuthNotice,
@@ -102,6 +103,31 @@ export function CartSidebar() {
   `;
 }
 
+export function openCart() {
+  const sidebar = document.getElementById("cart-sidebar");
+  const overlay = document.getElementById("cart-overlay");
+  if (!sidebar || !overlay) return;
+  sidebar.style.right = "0px";
+  overlay.style.display = "block";
+}
+
+export function showToast(message) {
+  let toast = document.getElementById("gulit-toast");
+  if (!toast) {
+    toast = document.createElement("div");
+    toast.id = "gulit-toast";
+    toast.className = "gulit-toast";
+    document.body.appendChild(toast);
+  }
+  toast.innerText = message;
+  toast.classList.add("show");
+
+  clearTimeout(toast._hideTimer);
+  toast._hideTimer = setTimeout(() => {
+    toast.classList.remove("show");
+  }, 2800);
+}
+
 export function toggleCart() {
   const sidebar = document.getElementById("cart-sidebar");
   const overlay = document.getElementById("cart-overlay");
@@ -111,6 +137,15 @@ export function toggleCart() {
   overlay.style.display = isOpen ? "none" : "block";
 }
 
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 export function updateCartUI() {
   const list = document.getElementById("cart-items-list");
   const totalDisplay = document.getElementById("cart-total-price");
@@ -118,20 +153,64 @@ export function updateCartUI() {
 
   list.innerHTML = "";
   let total = 0;
-  cart.forEach((item, index) => {
-    const lineTotal = item.price * item.quantity;
-    total += lineTotal;
-    list.innerHTML += `
-      <div style="display:flex; gap:15px; margin-bottom:15px; align-items:center; border-bottom:1px solid #eee; padding-bottom:10px;">
-        <img src="${item.img}" style="width:60px; height:60px; border-radius:8px; object-fit:cover;">
-        <div style="flex:1;">
-          <h4 style="margin:0; font-size:14px;">${item.name}</h4>
-          <p style="margin:4px 0; color:#555; font-size:12px;">Qty: ${item.quantity}</p>
-          <p style="margin:4px 0; color:#2d8a3d; font-weight:bold;">${lineTotal} ETB</p>
-          <button onclick="removeItem(${index})" style="color:red; background:none; border:none; cursor:pointer; font-size:12px;">Remove</button>
-        </div>
-      </div>`;
-  });
+
+  if (cart.length === 0) {
+    list.innerHTML =
+      '<p style="text-align: center; color: #6b7280; padding: 32px 12px; font-size: 14px;">Your shopping bag is empty.</p>';
+  } else {
+    cart.forEach((item, index) => {
+      const lineTotal = item.price * item.quantity;
+      total += lineTotal;
+      const itemKey = escapeHtml(item.productId || String(index));
+      const safeName = escapeHtml(item.name);
+      const safeImg = escapeHtml(item.img);
+
+      list.innerHTML += `
+        <div class="cart-item-row">
+          <img src="${safeImg}" alt="${safeName}" class="cart-item-thumb" />
+          <div class="cart-item-body">
+            <div class="cart-item-top">
+              <h4 class="cart-item-title">${safeName}</h4>
+              <button
+                type="button"
+                class="cart-remove-btn"
+                onclick="removeItem(${index})"
+                aria-label="Remove item"
+                title="Remove item"
+              >
+                <i class="fas fa-trash-alt" aria-hidden="true"></i>
+              </button>
+            </div>
+            <div class="cart-item-bottom">
+              <span class="cart-item-price">${lineTotal} ETB</span>
+              <div class="cart-qty-controls" aria-label="Quantity selector">
+                <button
+                  type="button"
+                  class="qty-btn"
+                  data-qty-key="${itemKey}"
+                  data-qty-change="-1"
+                  aria-label="Decrease quantity"
+                  ${item.quantity <= 1 ? "disabled" : ""}
+                >
+                  &minus;
+                </button>
+                <span class="qty-value">${item.quantity}</span>
+                <button
+                  type="button"
+                  class="qty-btn"
+                  data-qty-key="${itemKey}"
+                  data-qty-change="1"
+                  aria-label="Increase quantity"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>`;
+    });
+  }
+
   totalDisplay.innerText = total + " Birr";
   itemData.price = total;
 
@@ -143,18 +222,59 @@ export function updateCartUI() {
   }
 }
 
-export function addToCart(btn) {
-  const productId =
-    btn.getAttribute("data-id") ||
-    btn.closest(".product-card")?.getAttribute("data-id") ||
-    null;
-  const name = btn.getAttribute("data-name") || "Product";
-  const rawPrice = btn.getAttribute("data-price") || "0";
-  const price = Number(rawPrice.replace(/,/g, "")) || 0;
-  const imgEl = btn
-    .closest(".product-card, .seller-sale-card")
-    ?.querySelector("img");
-  const img = imgEl?.getAttribute("src") || imgEl?.src || "";
+export async function addToCart(btnOrProductId) {
+  let productId = null;
+  let name = "Product";
+  let price = 0;
+  let img = "";
+
+  if (typeof btnOrProductId === "string") {
+    productId = btnOrProductId.trim();
+    const domCard = document.querySelector(
+      `.product-card[data-id="${CSS.escape(productId)}"]`
+    );
+
+    if (domCard) {
+      const domBtn = domCard.querySelector(".cart-btn");
+      const domImg = domCard.querySelector("img");
+      name = domBtn?.getAttribute("data-name") || "Product";
+      const rawPrice = domBtn?.getAttribute("data-price") || "0";
+      price = Number(rawPrice.replace(/,/g, "")) || 0;
+      img = domImg?.getAttribute("src") || domImg?.src || "";
+    } else if (isSupabaseConfigured && supabase) {
+      const { data: product, error } = await supabase
+        .from("products")
+        .select("id, name, price, image_url")
+        .eq("id", productId)
+        .maybeSingle();
+
+      if (error || !product) {
+        console.error("Could not load product for cart:", error?.message);
+        return false;
+      }
+
+      name = product.name || "Product";
+      price = Number(product.price) || 0;
+      img = normalizeImageUrl(product.image_url);
+    } else {
+      return false;
+    }
+  } else if (btnOrProductId) {
+    const btn = btnOrProductId;
+    productId =
+      btn.getAttribute("data-id") ||
+      btn.closest(".product-card")?.getAttribute("data-id") ||
+      null;
+    name = btn.getAttribute("data-name") || "Product";
+    const rawPrice = btn.getAttribute("data-price") || "0";
+    price = Number(rawPrice.replace(/,/g, "")) || 0;
+    const imgEl = btn
+      .closest(".product-card, .seller-sale-card, .saved-item-card")
+      ?.querySelector("img");
+    img = imgEl?.getAttribute("src") || imgEl?.src || "";
+  } else {
+    return false;
+  }
 
   const existing = cart.find(
     (item) =>
@@ -169,7 +289,26 @@ export function addToCart(btn) {
   }
 
   updateCartUI();
-  toggleCart();
+  openCart();
+  return true;
+}
+
+export function updateItemQuantity(productId, change) {
+  const delta = Number(change) || 0;
+  if (delta === 0) return;
+
+  let targetItem = cart.find(
+    (item) => item.productId && String(item.productId) === String(productId)
+  );
+
+  if (!targetItem && /^\d+$/.test(String(productId))) {
+    targetItem = cart[Number(productId)];
+  }
+
+  if (!targetItem) return;
+
+  targetItem.quantity = Math.max(1, targetItem.quantity + delta);
+  updateCartUI();
 }
 
 export function removeItem(index) {
@@ -422,7 +561,19 @@ export async function checkoutNow() {
 }
 
 export function initCart() {
+  updateCartUI();
+
   document.addEventListener("click", (e) => {
+    const qtyBtn = e.target.closest(".qty-btn");
+    if (qtyBtn) {
+      const key = qtyBtn.getAttribute("data-qty-key");
+      const change = Number(qtyBtn.getAttribute("data-qty-change"));
+      if (key !== null && change) {
+        updateItemQuantity(key, change);
+      }
+      return;
+    }
+
     const btn = e.target.closest(".cart-btn");
     if (btn) {
       addToCart(btn);
@@ -431,5 +582,6 @@ export function initCart() {
 
   window.toggleCart = toggleCart;
   window.removeItem = removeItem;
+  window.updateItemQuantity = updateItemQuantity;
   window.checkoutNow = checkoutNow;
 }

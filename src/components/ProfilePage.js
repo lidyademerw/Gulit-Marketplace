@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabaseClient.js";
 import { getCurrentSession, setCurrentSession } from "../lib/authState.js";
+import { addToCart, showToast } from "./CartSidebar.js";
 import { loadProductCatalog } from "./ProductCatalog.js";
 import {
   getUserOrders,
@@ -232,7 +233,7 @@ export function ProfilePage() {
                 type="button"
                 id="dashboard-settings-btn"
                 class="dashboard-outline-btn"
-                data-open-settings="true"
+                data-dashboard-route="settings"
               >
                 Settings
               </button>
@@ -246,134 +247,265 @@ export function ProfilePage() {
             </div>
           </div>
 
-          <!-- Role-Based Tabs -->
-          <div id="dashboard-tabs" class="dashboard-tabs">
+          <!-- Mobile Top Tabs (Shown on Mobile/Tablet) -->
+          <div id="dashboard-tabs" class="dashboard-tabs dashboard-mobile-tabs">
             <button
               type="button"
               class="dashboard-tab-btn active"
-              data-dashboard-tab="my-activity-tab"
+              data-dashboard-route="activity"
             >
               My Activity
             </button>
             <button
               type="button"
+              class="dashboard-tab-btn"
+              data-dashboard-route="orders"
+            >
+              Orders
+            </button>
+            <button
+              type="button"
               id="seller-console-tab"
               class="dashboard-tab-btn"
-              data-dashboard-tab="shop-manager-tab"
+              data-dashboard-route="shop"
               style="display: none"
             >
               Shop Manager
             </button>
+            <button
+              type="button"
+              class="dashboard-tab-btn"
+              data-dashboard-route="settings"
+            >
+              Settings
+            </button>
           </div>
 
-          <!-- TAB 1: MY ACTIVITY (For Everyone) -->
-          <div id="my-activity-tab" class="dashboard-tab-panel">
-            <div class="dashboard-grid-two">
-              <!-- Recent Orders Card -->
-              <div id="my-orders-section" class="dashboard-card">
+          <!-- Workspace: Desktop Left Sidebar + Main Content -->
+          <div class="dashboard-workspace">
+            <aside class="dashboard-sidebar" aria-label="Dashboard navigation">
+              <button
+                type="button"
+                class="dashboard-sidebar-item active"
+                data-dashboard-route="activity"
+              >
+                <span class="sidebar-item-label">
+                  <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                    <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                    <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                    <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                  </svg>
+                  <span>Activity</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                class="dashboard-sidebar-item"
+                data-dashboard-route="orders"
+              >
+                <span class="sidebar-item-label">
+                  <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M6 7h12l1 13H5L6 7z" />
+                    <path d="M9 7V5a3 3 0 0 1 6 0v2" />
+                  </svg>
+                  <span>Orders</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                id="sidebar-shop-tab"
+                class="dashboard-sidebar-item"
+                data-dashboard-route="shop"
+                style="display: none"
+              >
+                <span class="sidebar-item-label">
+                  <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 9l1.5-5h15L21 9" />
+                    <path d="M4 9v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9" />
+                    <path d="M9 21V13h6v8" />
+                  </svg>
+                  <span>Shop Manager</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                class="dashboard-sidebar-item"
+                data-dashboard-route="settings"
+              >
+                <span class="sidebar-item-label">
+                  <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="3" />
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.72 0-1.25.4-1.51 1z" />
+                  </svg>
+                  <span>Settings</span>
+                </span>
+              </button>
+              <div class="sidebar-divider"></div>
+              <button
+                type="button"
+                class="dashboard-sidebar-item logout"
+                onclick="handleLogout()"
+              >
+                <span class="sidebar-item-label">
+                  <svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                    <polyline points="16 17 21 12 16 7" />
+                    <line x1="21" y1="12" x2="9" y2="12" />
+                  </svg>
+                  <span>Logout</span>
+                </span>
+              </button>
+            </aside>
+
+            <div class="dashboard-main-content">
+              <!-- TAB 1: MY ACTIVITY (Orders + Saved Items) -->
+              <div id="my-activity-tab" class="dashboard-tab-panel">
+                <div class="dashboard-grid-two">
+                  <!-- Recent Orders Card -->
+                  <div id="my-orders-section" class="dashboard-card">
+                    <div class="dashboard-card-header">
+                      <h3>Recent Orders</h3>
+                      <span class="dashboard-count-pill">
+                        <span id="user-orders-count">0</span> orders
+                      </span>
+                    </div>
+                    <div id="orders-container" class="my-orders-list">
+                      <p style="color: #777; font-size: 14px;">Loading your orders...</p>
+                    </div>
+                  </div>
+
+                  <!-- Saved Items Card -->
+                  <div id="saved-items-section" class="dashboard-card">
+                    <div class="dashboard-card-header">
+                      <h3>Saved Items</h3>
+                      <span class="dashboard-count-pill">
+                        <span id="user-saved-count">0</span> saved
+                      </span>
+                    </div>
+                    <div id="saved-items-container" class="my-orders-list">
+                      <p style="color: #777; font-size: 14px;">Loading saved items...</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- TAB 2: SHOP MANAGER (Visible ONLY to Sellers) -->
+              <div id="shop-manager-tab" class="dashboard-tab-panel" style="display: none">
+                <div id="seller-console-section" class="seller-console-section">
+                  <!-- Stats Tiles -->
+                  <div class="seller-stats-grid">
+                    <div class="seller-stat-box">
+                      <span class="seller-stat-label">Total Revenue</span>
+                      <strong id="seller-total-revenue" class="seller-stat-value">0 Birr</strong>
+                    </div>
+                    <div class="seller-stat-box">
+                      <span class="seller-stat-label">Items Sold</span>
+                      <strong id="seller-total-sales" class="seller-stat-value">0</strong>
+                    </div>
+                    <div class="seller-stat-box">
+                      <span class="seller-stat-label">Active Listings</span>
+                      <strong id="seller-total-products" class="seller-stat-value">0</strong>
+                    </div>
+                  </div>
+
+                  <div class="dashboard-grid-two" style="margin-top: 20px;">
+                    <!-- New Sale Alerts (Waiting to be shipped) -->
+                    <div id="seller-sale-alerts-card" class="dashboard-card">
+                      <div class="dashboard-card-header">
+                        <h3>New Sale Alerts</h3>
+                        <span class="dashboard-count-pill gold">
+                          <span id="seller-pending-ship-count">0</span> to ship
+                        </span>
+                      </div>
+                      <div id="seller-sales-container" class="my-orders-list">
+                        <p style="color: #777; font-size: 14px;">Loading sale alerts...</p>
+                      </div>
+                    </div>
+
+                    <!-- Manage Products -->
+                    <div id="seller-manage-products-card" class="dashboard-card">
+                      <div class="dashboard-card-header">
+                        <h3>Manage Products</h3>
+                        <button
+                          type="button"
+                          class="dashboard-outline-btn"
+                          data-page="upload-page"
+                        >
+                          + Add Craft
+                        </button>
+                      </div>
+                      <div id="seller-products-container" class="my-orders-list">
+                        <p style="color: #777; font-size: 14px;">Loading your products...</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- TAB 3: ACCOUNT SETTINGS (Standalone Panel) -->
+              <div id="account-settings-section" class="dashboard-card dashboard-tab-panel" style="display: none">
                 <div class="dashboard-card-header">
-                  <h3>Recent Orders</h3>
-                  <span class="dashboard-count-pill">
-                    <span id="user-orders-count">0</span> orders
-                  </span>
+                  <h3>Account Settings</h3>
+                  <button
+                    type="button"
+                    id="close-settings-btn"
+                    class="dashboard-text-btn"
+                    data-dashboard-route="activity"
+                  >
+                    Back to Dashboard
+                  </button>
                 </div>
-                <div id="orders-container" class="my-orders-list">
-                  <p style="color: #777; font-size: 14px;">Loading your orders...</p>
-                </div>
-              </div>
-
-              <!-- Saved Items Card -->
-              <div id="saved-items-section" class="dashboard-card">
-                <div class="dashboard-card-header">
-                  <h3>Saved Items</h3>
-                  <span class="dashboard-count-pill">
-                    <span id="user-saved-count">0</span> saved
-                  </span>
-                </div>
-                <div id="saved-items-container" class="my-orders-list">
-                  <p style="color: #777; font-size: 14px;">Loading saved items...</p>
-                </div>
-              </div>
-            </div>
-
-            <!-- Account Settings Card (Hidden until Settings is clicked) -->
-            <div id="account-settings-section" class="dashboard-card" style="display: none; margin-top: 20px;">
-              <div class="dashboard-card-header">
-                <h3>Account Settings</h3>
-                <button
-                  type="button"
-                  id="close-settings-btn"
-                  class="dashboard-text-btn"
-                >
-                  Close
-                </button>
-              </div>
-              <form id="account-settings-form" class="settings-form">
-                <div class="input-group">
-                  <label for="settings-full-name">Full Name</label>
-                  <input type="text" id="settings-full-name" placeholder="Your name" />
-                </div>
-                <label class="settings-checkbox-row">
-                  <input type="checkbox" id="settings-is-seller" />
-                  <span>I am a Craftswoman / Seller (Enable Shop Manager)</span>
-                </label>
-                <p id="settings-status-msg" class="settings-status-msg" style="display: none;"></p>
-                <button type="submit" class="hero-cta-primary" style="border: none; cursor: pointer;">
-                  Save Changes
-                </button>
-              </form>
-            </div>
-          </div>
-
-          <!-- TAB 2: SHOP MANAGER (Visible ONLY to Sellers) -->
-          <div id="shop-manager-tab" class="dashboard-tab-panel" style="display: none">
-            <div id="seller-console-section" class="seller-console-section">
-              <!-- Stats Tiles -->
-              <div class="seller-stats-grid">
-                <div class="seller-stat-box">
-                  <span class="seller-stat-label">Total Revenue</span>
-                  <strong id="seller-total-revenue" class="seller-stat-value">0 Birr</strong>
-                </div>
-                <div class="seller-stat-box">
-                  <span class="seller-stat-label">Items Sold</span>
-                  <strong id="seller-total-sales" class="seller-stat-value">0</strong>
-                </div>
-                <div class="seller-stat-box">
-                  <span class="seller-stat-label">Active Listings</span>
-                  <strong id="seller-total-products" class="seller-stat-value">0</strong>
-                </div>
-              </div>
-
-              <div class="dashboard-grid-two" style="margin-top: 20px;">
-                <!-- New Sale Alerts (Waiting to be shipped) -->
-                <div id="seller-sale-alerts-card" class="dashboard-card">
-                  <div class="dashboard-card-header">
-                    <h3>New Sale Alerts</h3>
-                    <span class="dashboard-count-pill gold">
-                      <span id="seller-pending-ship-count">0</span> to ship
-                    </span>
+                <form id="account-settings-form" class="settings-form">
+                  <div class="settings-avatar-row">
+                    <div class="settings-avatar-preview-wrap">
+                      <img
+                        id="settings-avatar-preview"
+                        src=""
+                        alt="Profile photo"
+                        style="display: none;"
+                      />
+                      <span id="settings-avatar-initial">G</span>
+                    </div>
+                    <div class="settings-avatar-upload-controls">
+                      <label for="settings-avatar-input" class="dashboard-outline-btn" style="display: inline-block;">
+                        Upload Profile Photo
+                      </label>
+                      <input
+                        type="file"
+                        id="settings-avatar-input"
+                        accept="image/*"
+                        style="display: none;"
+                      />
+                      <span class="order-date">PNG or JPG up to 5MB</span>
+                    </div>
                   </div>
-                  <div id="seller-sales-container" class="my-orders-list">
-                    <p style="color: #777; font-size: 14px;">Loading sale alerts...</p>
-                  </div>
-                </div>
 
-                <!-- Manage Products -->
-                <div id="seller-manage-products-card" class="dashboard-card">
-                  <div class="dashboard-card-header">
-                    <h3>Manage Products</h3>
-                    <button
-                      type="button"
-                      class="dashboard-outline-btn"
-                      data-page="upload-page"
-                    >
-                      + Add Craft
-                    </button>
+                  <div class="input-group">
+                    <label for="settings-full-name">Full Name</label>
+                    <input type="text" id="settings-full-name" placeholder="Your full name" />
                   </div>
-                  <div id="seller-products-container" class="my-orders-list">
-                    <p style="color: #777; font-size: 14px;">Loading your products...</p>
+
+                  <div class="input-group">
+                    <label for="settings-phone">Phone Number</label>
+                    <input type="tel" id="settings-phone" placeholder="+251 9XX XXX XXX" />
                   </div>
-                </div>
+
+                  <label class="settings-checkbox-row">
+                    <input type="checkbox" id="settings-is-seller" />
+                    <span>I am a Craftswoman / Seller (Enable Shop Manager)</span>
+                  </label>
+
+                  <p id="settings-status-msg" class="settings-status-msg" style="display: none;"></p>
+                  <button
+                    type="submit"
+                    id="settings-submit-btn"
+                    class="hero-cta-primary"
+                    style="border: none; cursor: pointer; align-self: flex-start;"
+                  >
+                    Update
+                  </button>
+                </form>
               </div>
             </div>
           </div>
@@ -468,50 +600,69 @@ export function showOrderSuccessBanner(txRef) {
   banner.style.display = "block";
 }
 
-export function switchDashboardTab(tabId) {
-  const panels = ["my-activity-tab", "shop-manager-tab"];
-  panels.forEach((id) => {
-    const panel = document.getElementById(id);
-    if (panel) panel.style.display = id === tabId ? "block" : "none";
-  });
+let activeDashboardTab = "activity";
 
-  document.querySelectorAll("[data-dashboard-tab]").forEach((btn) => {
+export function setActiveDashboardTab(tabName) {
+  const normalized =
+    tabName === "my-activity-tab" || tabName === "dashboard"
+      ? "activity"
+      : tabName === "shop-manager-tab"
+        ? "shop"
+        : tabName || "activity";
+
+  activeDashboardTab = normalized;
+
+  const activityPanel = document.getElementById("my-activity-tab");
+  const shopPanel = document.getElementById("shop-manager-tab");
+  const settingsPanel = document.getElementById("account-settings-section");
+
+  if (normalized === "settings") {
+    if (activityPanel) activityPanel.style.display = "none";
+    if (shopPanel) shopPanel.style.display = "none";
+    if (settingsPanel) settingsPanel.style.display = "block";
+  } else if (normalized === "shop") {
+    if (activityPanel) activityPanel.style.display = "none";
+    if (settingsPanel) settingsPanel.style.display = "none";
+    if (shopPanel) shopPanel.style.display = "block";
+    loadSellerConsole();
+  } else {
+    if (shopPanel) shopPanel.style.display = "none";
+    if (settingsPanel) settingsPanel.style.display = "none";
+    if (activityPanel) activityPanel.style.display = "block";
+    loadUserOrders();
+    loadSavedItems();
+
+    if (normalized === "orders") {
+      const ordersEl = document.getElementById("my-orders-section");
+      if (ordersEl) {
+        setTimeout(() => {
+          ordersEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 60);
+      }
+    }
+  }
+
+  document.querySelectorAll("[data-dashboard-route]").forEach((btn) => {
     btn.classList.toggle(
       "active",
-      btn.getAttribute("data-dashboard-tab") === tabId
+      btn.getAttribute("data-dashboard-route") === normalized
     );
   });
 }
 
+export function switchDashboardTab(tabId) {
+  setActiveDashboardTab(tabId);
+}
+
 export function openDashboardView(action) {
   showAuthScreen("auth-dashboard");
-  const settingsSection = document.getElementById("account-settings-section");
-
   if (action === "settings") {
-    switchDashboardTab("my-activity-tab");
-    if (settingsSection) {
-      settingsSection.style.display = "block";
-      setTimeout(() => {
-        settingsSection.scrollIntoView({ behavior: "smooth", block: "start" });
-      }, 60);
-    }
-    return;
+    setActiveDashboardTab("settings");
+  } else if (action === "orders") {
+    setActiveDashboardTab("orders");
+  } else {
+    setActiveDashboardTab("activity");
   }
-
-  if (settingsSection) settingsSection.style.display = "none";
-
-  if (action === "orders") {
-    switchDashboardTab("my-activity-tab");
-    const ordersEl = document.getElementById("my-orders-section");
-    if (ordersEl) {
-      setTimeout(() => {
-        ordersEl.scrollIntoView({ behavior: "smooth", block: "start" });
-      }, 60);
-    }
-    return;
-  }
-
-  switchDashboardTab("my-activity-tab");
 }
 
 export async function loadUserOrders(explicitUserId) {
@@ -585,12 +736,47 @@ export async function loadUserOrders(explicitUserId) {
       const itemsListHtml = orderItems
         .map((item) => {
           const productName = escapeHtml(item.products?.name || "Item");
+          const productId = escapeHtml(
+            item.product_id || item.products?.id || ""
+          );
           return `<div class="order-item-row">
-            <span>${productName} × ${item.quantity}</span>
-            <span>${item.price_at_purchase} Birr</span>
+            <span class="order-item-label">${productName} × ${item.quantity}</span>
+            <div class="order-item-right">
+              <span class="order-item-price">${item.price_at_purchase} Birr</span>
+              ${
+                productId
+                  ? `<button type="button" class="btn-buy-again" data-id="${productId}">
+                      <i class="fas fa-rotate-right" aria-hidden="true"></i>
+                      <span>Buy Again</span>
+                    </button>`
+                  : ""
+              }
+            </div>
           </div>`;
         })
         .join("");
+
+      const allShipped =
+        orderItems.length > 0 && orderItems.every((i) => Boolean(i.is_shipped));
+      const anyShipped = orderItems.some((i) => Boolean(i.is_shipped));
+      const isPaid = statusInfo.key === "paid";
+      const isFailed = statusInfo.key === "failed";
+
+      let progressPct = 25;
+      let progressLabel = "Order Placed";
+      if (isFailed) {
+        progressPct = 100;
+        progressLabel = "Payment Failed";
+      } else if (allShipped) {
+        progressPct = 100;
+        progressLabel = "Shipped";
+      } else if (anyShipped) {
+        progressPct = 75;
+        progressLabel = "Partially Shipped";
+      } else if (isPaid) {
+        progressPct = 60;
+        progressLabel = "Confirmed • Preparing Shipment";
+      }
 
       return `
         <div class="order-card">
@@ -606,6 +792,20 @@ export async function loadUserOrders(explicitUserId) {
               ? `<div class="order-thumbnails-strip">${thumbnailsHtml}</div>`
               : ""
           }
+          <div class="order-shipping-progress ${isFailed ? "failed" : ""}">
+            <div class="shipping-progress-header">
+              <span>Shipping Progress</span>
+              <strong>${progressLabel}</strong>
+            </div>
+            <div class="shipping-progress-track">
+              <div class="shipping-progress-fill" style="width: ${progressPct}%;"></div>
+            </div>
+            <div class="shipping-progress-steps">
+              <span>Placed</span>
+              <span>Paid</span>
+              <span>Shipped</span>
+            </div>
+          </div>
           <div class="order-items-list">
             ${itemsListHtml || '<div class="order-item-row"><span>Order items recorded</span></div>'}
           </div>
@@ -660,33 +860,31 @@ export async function loadSavedItems(explicitUserId) {
       const price = formatMoney(p.price);
 
       return `
-        <div class="seller-sale-card">
-          <div class="seller-sale-top">
-            <div class="order-item-info">
-              <img src="${img}" alt="${name}" class="order-item-thumb" />
-              <div>
-                <strong>${name}</strong>
-                <div class="order-date">${price} Birr</div>
-              </div>
+        <div class="saved-item-card">
+          <div class="saved-item-left">
+            <img src="${img}" alt="${name}" class="saved-item-thumb" />
+            <div class="saved-item-meta">
+              <strong>${name}</strong>
+              <span class="saved-item-price">${price} Birr</span>
             </div>
-            <div class="manage-product-actions">
-              <button
-                type="button"
-                class="cart-btn saved-cart-btn"
-                data-id="${escapeHtml(p.id)}"
-                data-name="${name}"
-                data-price="${price}"
-              >
-                Add to Cart
-              </button>
-              <button
-                type="button"
-                class="product-delete-btn"
-                data-remove-saved-id="${escapeHtml(p.id)}"
-              >
-                Remove
-              </button>
-            </div>
+          </div>
+          <div class="saved-item-actions">
+            <button
+              type="button"
+              class="cart-btn saved-add-cart-btn"
+              data-id="${escapeHtml(p.id)}"
+              data-name="${name}"
+              data-price="${price}"
+            >
+              Add to Cart
+            </button>
+            <button
+              type="button"
+              class="saved-remove-btn"
+              data-remove-saved-id="${escapeHtml(p.id)}"
+            >
+              Remove
+            </button>
           </div>
         </div>
       `;
@@ -912,8 +1110,12 @@ export async function updateProfileUI(session) {
   const roleBadgeEl = document.getElementById("user-role-badge");
   const avatarInitialEl = document.getElementById("dashboard-avatar-initial");
   const sellerTabBtn = document.getElementById("seller-console-tab");
+  const sidebarShopBtn = document.getElementById("sidebar-shop-tab");
   const settingsNameInput = document.getElementById("settings-full-name");
+  const settingsPhoneInput = document.getElementById("settings-phone");
   const settingsSellerCheckbox = document.getElementById("settings-is-seller");
+  const settingsAvatarPreview = document.getElementById("settings-avatar-preview");
+  const settingsAvatarInitial = document.getElementById("settings-avatar-initial");
 
   if (session?.user) {
     showAuthNotice("");
@@ -921,23 +1123,45 @@ export async function updateProfileUI(session) {
 
     const user = session.user;
     let fullName = user.user_metadata?.full_name || "";
+    let phone = user.user_metadata?.phone || "";
+    let avatarUrl = user.user_metadata?.avatar_url || "";
     let isSeller = Boolean(user.user_metadata?.is_seller);
 
     if (supabase) {
       const { data: profile } = await supabase
         .from("profiles")
-        .select("full_name, is_seller, role")
+        .select("full_name, phone, avatar_url, is_seller, role")
         .eq("id", user.id)
         .maybeSingle();
 
       if (profile) {
         fullName = profile.full_name || fullName;
+        phone = profile.phone || phone;
+        avatarUrl = profile.avatar_url || avatarUrl;
         isSeller = Boolean(profile.is_seller);
       }
     }
 
     const initial = (fullName[0] || user.email?.[0] || "G").toUpperCase();
-    if (avatarInitialEl) avatarInitialEl.innerText = initial;
+    if (avatarInitialEl) {
+      if (avatarUrl) {
+        avatarInitialEl.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="Avatar" class="nav-avatar-img" />`;
+      } else {
+        avatarInitialEl.innerText = initial;
+      }
+    }
+
+    if (settingsAvatarPreview && settingsAvatarInitial) {
+      settingsAvatarInitial.innerText = initial;
+      if (avatarUrl) {
+        settingsAvatarPreview.src = avatarUrl;
+        settingsAvatarPreview.style.display = "block";
+        settingsAvatarInitial.style.display = "none";
+      } else {
+        settingsAvatarPreview.style.display = "none";
+        settingsAvatarInitial.style.display = "inline";
+      }
+    }
 
     if (displayNameEl) {
       displayNameEl.innerText = fullName
@@ -952,28 +1176,29 @@ export async function updateProfileUI(session) {
     }
 
     if (settingsNameInput) settingsNameInput.value = fullName;
+    if (settingsPhoneInput) settingsPhoneInput.value = phone;
     if (settingsSellerCheckbox) settingsSellerCheckbox.checked = isSeller;
 
     if (sellerTabBtn) {
       sellerTabBtn.style.display = isSeller ? "inline-flex" : "none";
     }
-
-    if (isSeller) {
-      await Promise.all([
-        loadUserOrders(user.id),
-        loadSavedItems(user.id),
-        loadSellerConsole(user.id),
-      ]);
-    } else {
-      switchDashboardTab("my-activity-tab");
-      await Promise.all([loadUserOrders(user.id), loadSavedItems(user.id)]);
+    if (sidebarShopBtn) {
+      sidebarShopBtn.style.display = isSeller ? "flex" : "none";
     }
+
+    if (!isSeller && activeDashboardTab === "shop") {
+      activeDashboardTab = "activity";
+    }
+
+    setActiveDashboardTab(activeDashboardTab);
   } else {
+    activeDashboardTab = "activity";
     if (displayNameEl) displayNameEl.innerText = "Welcome back!";
     if (displayEmailEl) displayEmailEl.innerText = "";
     if (roleBadgeEl) roleBadgeEl.innerText = "Buyer";
     if (sellerTabBtn) sellerTabBtn.style.display = "none";
-    switchDashboardTab("my-activity-tab");
+    if (sidebarShopBtn) sidebarShopBtn.style.display = "none";
+    setActiveDashboardTab("activity");
     const banner = document.getElementById("order-success-banner");
     if (banner) banner.style.display = "none";
     await Promise.all([
@@ -1123,30 +1348,31 @@ export async function handleLogout() {
 }
 
 export function initProfileAuth() {
-  document.addEventListener("click", async (e) => {
-    const tabBtn = e.target.closest("[data-dashboard-tab]");
-    if (tabBtn) {
-      const tabId = tabBtn.getAttribute("data-dashboard-tab");
-      if (tabId) {
-        switchDashboardTab(tabId);
-        if (tabId === "shop-manager-tab") {
-          loadSellerConsole();
-        } else {
-          loadUserOrders();
-          loadSavedItems();
-        }
+  document.addEventListener("change", (e) => {
+    if (e.target?.id !== "settings-avatar-input") return;
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const preview = document.getElementById("settings-avatar-preview");
+    const initialEl = document.getElementById("settings-avatar-initial");
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      if (preview) {
+        preview.src = ev.target?.result || "";
+        preview.style.display = "block";
       }
-      return;
-    }
+      if (initialEl) initialEl.style.display = "none";
+    };
+    reader.readAsDataURL(file);
+  });
 
-    if (e.target.closest("[data-open-settings]")) {
-      openDashboardView("settings");
-      return;
-    }
-
-    if (e.target.closest("#close-settings-btn")) {
-      const settingsSection = document.getElementById("account-settings-section");
-      if (settingsSection) settingsSection.style.display = "none";
+  document.addEventListener("click", async (e) => {
+    const routeBtn = e.target.closest("[data-dashboard-route]");
+    if (routeBtn) {
+      const routeName = routeBtn.getAttribute("data-dashboard-route");
+      if (routeName) {
+        setActiveDashboardTab(routeName);
+      }
       return;
     }
 
@@ -1219,6 +1445,23 @@ export function initProfileAuth() {
       if (!session?.user || !productId) return;
       await toggleSavedItem(session.user.id, productId);
       await loadSavedItems(session.user.id);
+      return;
+    }
+
+    const buyAgainBtn = e.target.closest(".btn-buy-again");
+    if (buyAgainBtn) {
+      const productId = buyAgainBtn.getAttribute("data-id");
+      if (!productId) return;
+
+      buyAgainBtn.disabled = true;
+      const added = await addToCart(productId);
+      buyAgainBtn.disabled = false;
+
+      if (added) {
+        showToast("Added to cart again!");
+      } else {
+        showToast("Unable to add this item right now.");
+      }
     }
   });
 
@@ -1259,41 +1502,90 @@ export function initProfileAuth() {
 
       const fullName =
         document.getElementById("settings-full-name")?.value.trim() || "";
+      const phone =
+        document.getElementById("settings-phone")?.value.trim() || "";
       const isSeller = Boolean(
         document.getElementById("settings-is-seller")?.checked
       );
+      const avatarFile = document.getElementById("settings-avatar-input")?.files?.[0];
       const statusMsg = document.getElementById("settings-status-msg");
+      const submitBtn = document.getElementById("settings-submit-btn");
 
-      const { error: authErr } = await supabase.auth.updateUser({
-        data: { full_name: fullName, is_seller: isSeller },
-      });
-
-      const { error: profErr } = await supabase.from("profiles").upsert(
-        {
-          id: session.user.id,
-          email: session.user.email,
-          full_name: fullName,
-          is_seller: isSeller,
-          role: isSeller ? "seller" : "buyer",
-        },
-        { onConflict: "id" }
-      );
-
-      if (statusMsg) {
-        if (authErr || profErr) {
-          statusMsg.innerText = (authErr || profErr).message;
-          statusMsg.style.color = "#ce3a3a";
-        } else {
-          statusMsg.innerText = "Account settings saved!";
-          statusMsg.style.color = "#064E3B";
-        }
-        statusMsg.style.display = "block";
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerText = "Updating...";
       }
 
-      const { data: refreshed } = await supabase.auth.getSession();
-      if (refreshed?.session) {
-        setCurrentSession(refreshed.session);
-        await updateProfileUI(refreshed.session);
+      try {
+        let avatarUrl = session.user.user_metadata?.avatar_url || "";
+
+        if (avatarFile) {
+          const safeName = avatarFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+          const filePath = `avatars/${session.user.id}-${Date.now()}-${safeName}`;
+          const { error: uploadErr } = await supabase.storage
+            .from("product-images")
+            .upload(filePath, avatarFile, { cacheControl: "3600", upsert: true });
+
+          if (uploadErr) {
+            if (statusMsg) {
+              statusMsg.innerText = `Photo upload failed: ${uploadErr.message}`;
+              statusMsg.style.color = "#ce3a3a";
+              statusMsg.style.display = "block";
+            }
+            return;
+          }
+
+          const { data: urlData } = supabase.storage
+            .from("product-images")
+            .getPublicUrl(filePath);
+          if (urlData?.publicUrl) {
+            avatarUrl = urlData.publicUrl;
+          }
+        }
+
+        const { error: authErr } = await supabase.auth.updateUser({
+          data: {
+            full_name: fullName,
+            phone,
+            avatar_url: avatarUrl,
+            is_seller: isSeller,
+          },
+        });
+
+        const { error: profErr } = await supabase.from("profiles").upsert(
+          {
+            id: session.user.id,
+            email: session.user.email,
+            full_name: fullName,
+            phone,
+            avatar_url: avatarUrl,
+            is_seller: isSeller,
+            role: isSeller ? "seller" : "buyer",
+          },
+          { onConflict: "id" }
+        );
+
+        if (statusMsg) {
+          if (authErr || profErr) {
+            statusMsg.innerText = (authErr || profErr).message;
+            statusMsg.style.color = "#ce3a3a";
+          } else {
+            statusMsg.innerText = "Profile updated successfully!";
+            statusMsg.style.color = "#064E3B";
+          }
+          statusMsg.style.display = "block";
+        }
+
+        const { data: refreshed } = await supabase.auth.getSession();
+        if (refreshed?.session) {
+          setCurrentSession(refreshed.session);
+          await updateProfileUI(refreshed.session);
+        }
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerText = "Update";
+        }
       }
     }
   });

@@ -1,11 +1,12 @@
 export function InfoSection() {
   return `
     <section id="info-page" class="page-section">
-      <div class="section-separator">
-        <h2>ስለ እኛ (About Gulit)</h2>
-      </div>
+      <div class="section-container">
+        <div class="section-separator about-section-header">
+          <h2 class="section-title">ስለ እኛ (About Gulit)</h2>
+        </div>
 
-      <div class="info-premium-container">
+        <div class="info-premium-container">
         <!-- 1. HERO BRAND STORY -->
         <div class="info-card-large">
           <div class="info-badge">Our Mission</div>
@@ -86,6 +87,7 @@ export function InfoSection() {
           <a href="https://t.me/Gulit_Support" class="contact-pill telegram"
             ><i class="fab fa-telegram"></i> Telegram</a
           >
+        </div>
         </div>
       </div>
     </section>

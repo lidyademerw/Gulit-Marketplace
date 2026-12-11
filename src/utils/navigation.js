@@ -9,6 +9,7 @@ import {
   loadSavedItems,
   loadSellerConsole,
   loadUserOrders,
+  setActiveDashboardTab,
   showAuthNotice,
   showAuthScreen,
 } from "../components/ProfilePage.js";
@@ -44,7 +45,7 @@ function updateUrlHash(targetId) {
   }
 }
 
-export async function showPage(targetId) {
+export async function showPage(targetId, options = {}) {
   let resolvedTarget = targetId;
 
   if (resolvedTarget === "upload-page") {
@@ -68,11 +69,15 @@ export async function showPage(targetId) {
       profile.style.display =
         resolvedTarget === "profile-page" ? "block" : "none";
     if (resolvedTarget === "profile-page" && (await checkAuthenticated())) {
-      loadUserOrders();
-      loadSavedItems();
-      const sellerTabBtn = document.getElementById("seller-console-tab");
-      if (sellerTabBtn && sellerTabBtn.style.display !== "none") {
-        loadSellerConsole();
+      if (options.tab) {
+        setActiveDashboardTab(options.tab);
+      } else {
+        loadUserOrders();
+        loadSavedItems();
+        const sellerTabBtn = document.getElementById("seller-console-tab");
+        if (sellerTabBtn && sellerTabBtn.style.display !== "none") {
+          loadSellerConsole();
+        }
       }
     }
     window.scrollTo(0, 0);

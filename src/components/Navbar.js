@@ -342,10 +342,18 @@ export function initNavbar(onNavigate) {
         return;
       }
 
+      const targetTab =
+        action === "settings"
+          ? "settings"
+          : action === "orders"
+            ? "orders"
+            : "activity";
+
       if (onNavigate) {
-        await onNavigate("profile-page");
+        await onNavigate("profile-page", { tab: targetTab });
+      } else {
+        openDashboardView(action);
       }
-      openDashboardView(action);
       return;
     }
 

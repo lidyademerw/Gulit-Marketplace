@@ -7,7 +7,7 @@ export const CATALOG_SECTIONS = [
     id: "kemis-page",
     category: "kemis",
     hash: "kemis",
-    title: null,
+    title: "ጥበብ ቀሚስ (Habesha Dresses)",
     gridId: null,
   },
   {
@@ -157,13 +157,15 @@ function renderStatusMessage(message) {
 export function ProductCatalog() {
   const searchSectionHtml = `
     <section id="search-results-page" class="page-section" style="display: none">
-      <div class="section-separator search-results-header">
-        <h2 id="search-results-title">Search Results</h2>
-        <button type="button" id="clear-search-header-btn" class="clear-search-btn">
-          Clear Search
-        </button>
+      <div class="section-container">
+        <div class="section-separator search-results-header">
+          <h2 id="search-results-title" class="section-title">Search Results</h2>
+          <button type="button" id="clear-search-header-btn" class="clear-search-btn">
+            Clear Search
+          </button>
+        </div>
+        <div class="product-grid" id="search-results-grid"></div>
       </div>
-      <div class="product-grid" id="search-results-grid"></div>
     </section>
   `;
 
@@ -171,7 +173,7 @@ export function ProductCatalog() {
     const separatorHtml = section.title
       ? `
         <div class="section-separator">
-          <h2>${section.title}</h2>
+          <h2 class="section-title">${section.title}</h2>
         </div>
       `
       : "";
@@ -179,9 +181,11 @@ export function ProductCatalog() {
 
     return `
       <section id="${section.id}" class="page-section">
-        ${separatorHtml}
-        <div class="product-grid"${gridIdAttr}>
-          <p style="grid-column: 1 / -1; text-align: center; color: #666; padding: 20px;">Loading products...</p>
+        <div class="section-container">
+          ${separatorHtml}
+          <div class="product-grid"${gridIdAttr}>
+            <p style="grid-column: 1 / -1; text-align: center; color: #666; padding: 20px;">Loading products...</p>
+          </div>
         </div>
       </section>
     `;

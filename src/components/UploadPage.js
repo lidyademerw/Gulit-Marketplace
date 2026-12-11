@@ -7,11 +7,12 @@ let isUploading = false;
 export function UploadPage() {
   return `
     <section id="upload-page" class="page-section" style="display: none">
-      <div class="section-separator">
-        <h2>ምርትዎን ይጥቀሱ (Upload Product)</h2>
-      </div>
+      <div class="section-container">
+        <div class="section-separator">
+          <h2 class="section-title">ምርትዎን ይጥቀሱ (Upload Product)</h2>
+        </div>
 
-      <div class="upload-container">
+        <div class="upload-container">
         <!-- Photo Area -->
         <div
           class="photo-upload-box"
@@ -84,6 +85,7 @@ export function UploadPage() {
             ይለጥፉ (Post Item)
           </button>
         </form>
+        </div>
       </div>
     </section>
   `;

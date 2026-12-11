@@ -63,10 +63,18 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   email text,
   full_name text,
+  phone text,
+  avatar_url text,
   is_seller boolean not null default false,
   role text not null default 'buyer',
   created_at timestamptz not null default now()
 );
+
+alter table public.profiles
+  add column if not exists phone text;
+
+alter table public.profiles
+  add column if not exists avatar_url text;
 
 alter table public.profiles enable row level security;
 

@@ -1742,11 +1742,73 @@ html {
 }
 
 .order-item-thumb {
-  width: 36px;
-  height: 36px;
-  border-radius: 6px;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
   object-fit: cover;
   flex-shrink: 0;
+  border: 1px solid #e5e5e5;
+}
+
+.order-date {
+  font-size: 12px;
+  color: #777;
+  margin-top: 2px;
+}
+
+.order-thumbnails-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.order-thumb-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.order-thumb-qty {
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  background: #2d8a3d;
+  color: white;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+  line-height: 1.3;
+}
+
+.orders-empty-state {
+  background: #f9f9f9;
+  border: 1px dashed #d5d5d5;
+  border-radius: 12px;
+  padding: 18px;
+  text-align: center;
+  color: #666;
+  font-size: 14px;
+}
+
+.orders-empty-state p {
+  margin: 0 0 10px 0;
+}
+
+.browse-shop-btn {
+  display: inline-block;
+  background: #2d8a3d;
+  color: white;
+  text-decoration: none;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.browse-shop-btn:hover {
+  background: #246f31;
 }
 
 .order-status-badge {

@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabaseClient.js";
 import { getCurrentSession, setCurrentSession } from "../lib/authState.js";
+import { getUserOrders } from "../utils/orderService.js";
 
 export function ProfilePage() {
   return `
@@ -341,59 +342,58 @@ export async function loadUserOrders(explicitUserId) {
   containerEl.innerHTML =
     '<p style="color: #777; font-size: 14px;">Loading your orders...</p>';
 
-  const { data: orders, error } = await supabase
-    .from("orders")
-    .select(
-      `
-      id,
-      tx_ref,
-      total_amount,
-      status,
-      created_at,
-      order_items (
-        id,
-        quantity,
-        price_at_purchase,
-        products ( name, image_url )
-      )
-    `
-    )
-    .eq("user_id", userId)
-    .order("created_at", { ascending: false });
+  const { orders, error } = await getUserOrders(userId);
 
   if (error) {
-    console.error("Failed to fetch orders:", error.message);
     containerEl.innerHTML =
       '<p style="color: #ce3a3a; font-size: 13px;">Could not load orders right now.</p>';
     return;
   }
 
-  if (countEl) countEl.innerText = String(orders?.length || 0);
+  if (countEl) countEl.innerText = String(orders.length);
 
-  if (!orders || orders.length === 0) {
-    containerEl.innerHTML =
-      '<p style="color: #777; font-size: 14px;">You have not placed any orders yet.</p>';
+  if (orders.length === 0) {
+    containerEl.innerHTML = `
+      <div class="orders-empty-state">
+        <p>You haven't made any purchases yet.</p>
+        <a href="#" class="browse-shop-btn" data-page="kemis-page">Browse Shop</a>
+      </div>
+    `;
     return;
   }
 
   containerEl.innerHTML = orders
     .map((order) => {
+      const shortOrderId = String(order.id || "")
+        .slice(0, 8)
+        .toUpperCase();
       const dateLabel = new Date(order.created_at).toLocaleDateString(
-        undefined,
+        "en-US",
         { year: "numeric", month: "short", day: "numeric" }
       );
       const statusInfo = formatOrderStatus(order.status);
-      const itemsHtml = (order.order_items || [])
+      const orderItems = order.order_items || [];
+
+      const thumbnailsHtml = orderItems
         .map((item) => {
           const productName = escapeHtml(item.products?.name || "Item");
           const productImg = escapeHtml(
             normalizeOrderImage(item.products?.image_url)
           );
-          return `<div class="order-item-row">
-            <div class="order-item-info">
+          return `
+            <div class="order-thumb-chip" title="${productName} × ${item.quantity}">
               <img src="${productImg}" alt="${productName}" class="order-item-thumb" />
-              <span>${productName} × ${item.quantity}</span>
+              <span class="order-thumb-qty">×${item.quantity}</span>
             </div>
+          `;
+        })
+        .join("");
+
+      const itemsListHtml = orderItems
+        .map((item) => {
+          const productName = escapeHtml(item.products?.name || "Item");
+          return `<div class="order-item-row">
+            <span>${productName} × ${item.quantity}</span>
             <span>${item.price_at_purchase} Birr</span>
           </div>`;
         })
@@ -403,16 +403,21 @@ export async function loadUserOrders(explicitUserId) {
         <div class="order-card">
           <div class="order-card-header">
             <div>
-              <strong>${escapeHtml(order.tx_ref)}</strong>
-              <div style="font-size: 12px; color: #777;">${dateLabel}</div>
+              <strong title="${escapeHtml(order.id)}">Order #${escapeHtml(shortOrderId)}</strong>
+              <div class="order-date">${dateLabel}</div>
             </div>
             <span class="order-status-badge status-${statusInfo.key}">${statusInfo.label}</span>
           </div>
+          ${
+            thumbnailsHtml
+              ? `<div class="order-thumbnails-strip">${thumbnailsHtml}</div>`
+              : ""
+          }
           <div class="order-items-list">
-            ${itemsHtml || '<div class="order-item-row"><span>Order items recorded</span></div>'}
+            ${itemsListHtml || '<div class="order-item-row"><span>Order items recorded</span></div>'}
           </div>
           <div class="order-card-footer">
-            <span>Total</span>
+            <span>Total Price</span>
             <strong>${order.total_amount} Birr</strong>
           </div>
         </div>

@@ -808,13 +808,16 @@ html {
   color: #333;
 }
 
-.input-group input {
+.input-group input,
+.input-group textarea {
   width: 100%;
   padding: 15px;
   border: 1px solid #ddd;
   border-radius: 12px;
   font-size: 16px;
   box-sizing: border-box;
+  font-family: inherit;
+  resize: vertical;
 }
 
 /* Visual Category Picker */

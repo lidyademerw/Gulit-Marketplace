@@ -1,3 +1,9 @@
+import { supabase, isSupabaseConfigured } from "../lib/supabaseClient.js";
+import { loadProductCatalog } from "./ProductCatalog.js";
+
+let selectedCategory = "";
+let isUploading = false;
+
 export function UploadPage() {
   return `
     <section id="upload-page" class="page-section" style="display: none">
@@ -9,11 +15,11 @@ export function UploadPage() {
         <!-- Photo Area -->
         <div
           class="photo-upload-box"
-          onclick="document.getElementById('photo-input').click()"
+          onclick="document.getElementById('product-image-input').click()"
         >
           <input
             type="file"
-            id="photo-input"
+            id="product-image-input"
             accept="image/*"
             capture="environment"
             style="display: none"
@@ -26,42 +32,212 @@ export function UploadPage() {
         </div>
 
         <!-- Inputs -->
-        <div class="upload-form">
+        <form id="upload-form" class="upload-form" novalidate>
           <div class="input-group">
-            <label>የምርት ስም (Product Name)</label>
+            <label for="upload-name">የምርት ስም (Product Name)</label>
             <input type="text" id="upload-name" placeholder="ለምሳሌ፡ ጥበብ ቀሚስ" />
           </div>
 
           <div class="input-group">
-            <label>ዋጋ (Price in Birr)</label>
-            <input type="number" id="upload-price" placeholder="0.00" />
+            <label for="upload-price">ዋጋ (Price in Birr)</label>
+            <input type="number" id="upload-price" placeholder="0.00" min="0" step="any" />
+          </div>
+
+          <div class="input-group">
+            <label for="upload-description">መግለጫ (Description)</label>
+            <textarea
+              id="upload-description"
+              rows="3"
+              placeholder="ስለ ምርቱ አጭር መግለጫ ይጻፉ (Describe your craft)"
+            ></textarea>
           </div>
 
           <label>አይነት ይምረጡ (Category)</label>
           <div class="category-grid-picker" id="upload-category">
             <div class="cat-option" data-value="kemis">👗<br />ቀሚስ</div>
             <div class="cat-option" data-value="mesob">🧺<br />ሙሶብ</div>
+            <div class="cat-option" data-value="shkla">🏺<br />ሸክላ</div>
             <div class="cat-option" data-value="jewelry">💍<br />ጌጣጌጥ</div>
             <div class="cat-option" data-value="spices">🌶️<br />ቅመም</div>
           </div>
+
           <p
             id="upload-error-msg"
             class="auth-error-text"
-            style="color: red; margin-bottom: 10px"
+            style="display: none; color: #ce3a3a; font-weight: 600; margin-bottom: 10px"
           ></p>
-          <button id="post-item-btn" class="main-post-btn">
+          <p
+            id="upload-success-msg"
+            style="
+              display: none;
+              background: #e9f7ef;
+              color: #1e7e34;
+              padding: 12px 14px;
+              border-radius: 10px;
+              font-weight: 600;
+              margin-bottom: 12px;
+              text-align: center;
+            "
+          ></p>
+
+          <button type="submit" id="post-item-btn" class="main-post-btn">
             ይለጥፉ (Post Item)
           </button>
-        </div>
+        </form>
       </div>
     </section>
   `;
 }
 
-export function initUploadPage(onNavigate) {
-  let selectedCategory = "";
+function setFeedback(errorMsg, successMsg) {
+  const errorLine = document.getElementById("upload-error-msg");
+  const successLine = document.getElementById("upload-success-msg");
 
-  const photoInput = document.getElementById("photo-input");
+  if (errorLine) {
+    errorLine.innerText = errorMsg || "";
+    errorLine.style.display = errorMsg ? "block" : "none";
+  }
+  if (successLine) {
+    successLine.innerText = successMsg || "";
+    successLine.style.display = successMsg ? "block" : "none";
+  }
+}
+
+function resetUploadForm() {
+  const nameInput = document.getElementById("upload-name");
+  const priceInput = document.getElementById("upload-price");
+  const descInput = document.getElementById("upload-description");
+  const photoInput = document.getElementById("product-image-input");
+  const photoPreview = document.getElementById("photo-preview");
+  const uploadPlaceholder = document.getElementById("upload-placeholder");
+
+  if (nameInput) nameInput.value = "";
+  if (priceInput) priceInput.value = "";
+  if (descInput) descInput.value = "";
+  if (photoInput) photoInput.value = "";
+  if (photoPreview) {
+    photoPreview.src = "";
+    photoPreview.style.display = "none";
+  }
+  if (uploadPlaceholder) uploadPlaceholder.style.display = "block";
+
+  document
+    .querySelectorAll(".cat-option")
+    .forEach((opt) => opt.classList.remove("selected"));
+  selectedCategory = "";
+}
+
+export async function handleProductUpload(e) {
+  if (e) e.preventDefault();
+  if (isUploading) return;
+
+  const photoInput = document.getElementById("product-image-input");
+  const nameInput = document.getElementById("upload-name");
+  const priceInput = document.getElementById("upload-price");
+  const descInput = document.getElementById("upload-description");
+  const postBtn = document.getElementById("post-item-btn");
+
+  const file = photoInput?.files?.[0];
+  const name = nameInput?.value.trim() || "";
+  const rawPrice = priceInput?.value.trim() || "";
+  const numericPrice = Number(rawPrice);
+  const description = descInput?.value.trim() || "";
+
+  setFeedback("", "");
+
+  if (
+    !file ||
+    !name ||
+    !rawPrice ||
+    !Number.isFinite(numericPrice) ||
+    numericPrice < 0 ||
+    !selectedCategory
+  ) {
+    setFeedback(
+      "⚠️ እባክዎ ሁሉንም መረጃዎች በትክክል ያስገቡ (Please fill name, valid price, category, and add a photo)",
+      ""
+    );
+    return;
+  }
+
+  if (!isSupabaseConfigured || !supabase) {
+    setFeedback("Supabase is not configured. Check your .env file.", "");
+    return;
+  }
+
+  const originalBtnText = postBtn?.innerText || "ይለጥፉ (Post Item)";
+  isUploading = true;
+  if (postBtn) {
+    postBtn.disabled = true;
+    postBtn.innerText = "Uploading...";
+    postBtn.style.opacity = "0.7";
+    postBtn.style.cursor = "not-allowed";
+  }
+
+  try {
+    const sanitizedName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const uniqueFileName = `${Date.now()}-${sanitizedName}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from("product-images")
+      .upload(uniqueFileName, file, {
+        cacheControl: "3600",
+        upsert: false,
+      });
+
+    if (uploadError) {
+      setFeedback(`Image upload failed: ${uploadError.message}`, "");
+      return;
+    }
+
+    const { data: publicUrlData } = supabase.storage
+      .from("product-images")
+      .getPublicUrl(uniqueFileName);
+
+    const imageUrl = publicUrlData?.publicUrl;
+    if (!imageUrl) {
+      setFeedback("Could not retrieve public URL for uploaded image.", "");
+      return;
+    }
+
+    const { error: insertError } = await supabase.from("products").insert([
+      {
+        name,
+        price: numericPrice,
+        category: selectedCategory,
+        image_url: imageUrl,
+        description,
+      },
+    ]);
+
+    if (insertError) {
+      setFeedback(`Failed to save product: ${insertError.message}`, "");
+      return;
+    }
+
+    resetUploadForm();
+    setFeedback(
+      "",
+      "✅ Success! ምርትዎ በተሳካ ሁኔታ ተለጥፏል! (Your product has been posted.)"
+    );
+
+    await loadProductCatalog();
+  } catch (err) {
+    console.error("Unexpected upload error:", err);
+    setFeedback("An unexpected error occurred while uploading.", "");
+  } finally {
+    isUploading = false;
+    if (postBtn) {
+      postBtn.disabled = false;
+      postBtn.innerText = originalBtnText;
+      postBtn.style.opacity = "1";
+      postBtn.style.cursor = "pointer";
+    }
+  }
+}
+
+export function initUploadPage() {
+  const photoInput = document.getElementById("product-image-input");
   const photoPreview = document.getElementById("photo-preview");
   const uploadPlaceholder = document.getElementById("upload-placeholder");
 
@@ -89,46 +265,8 @@ export function initUploadPage(onNavigate) {
     });
   });
 
-  const postBtn = document.getElementById("post-item-btn");
-  const errorLine = document.getElementById("upload-error-msg");
-
-  if (!postBtn) return;
-
-  postBtn.addEventListener("click", () => {
-    const nameInput = document.getElementById("upload-name");
-    const priceInput = document.getElementById("upload-price");
-
-    const name = nameInput.value.trim();
-    const price = priceInput.value.trim();
-    const hasPhoto = (photoInput?.files?.length || 0) > 0;
-
-    if (errorLine) {
-      errorLine.style.display = "none";
-      errorLine.innerText = "";
-    }
-
-    if (!name || !price || !selectedCategory || !hasPhoto) {
-      if (errorLine) {
-        errorLine.innerText =
-          "⚠️ እባክዎ ሁሉንም መረጃዎች በትክክል ያስገቡ (Please fill all fields and add a photo)";
-        errorLine.style.display = "block";
-      }
-      return;
-    }
-
-    alert("ምርትዎ በተሳካ ሁኔታ ተለጥፏል! (Success! Your item is posted)");
-
-    nameInput.value = "";
-    priceInput.value = "";
-    if (photoInput) photoInput.value = "";
-    if (photoPreview) photoPreview.style.display = "none";
-    if (uploadPlaceholder) uploadPlaceholder.style.display = "block";
-
-    document
-      .querySelectorAll(".cat-option")
-      .forEach((opt) => opt.classList.remove("selected"));
-    selectedCategory = "";
-
-    if (onNavigate) onNavigate("home-section");
-  });
+  const uploadForm = document.getElementById("upload-form");
+  if (uploadForm) {
+    uploadForm.addEventListener("submit", handleProductUpload);
+  }
 }

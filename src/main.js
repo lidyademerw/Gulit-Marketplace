@@ -60,7 +60,7 @@ async function renderApp() {
   initNavigation();
   initNavbar(showPage);
   initProfileAuth();
-  initUploadPage(showPage);
+  initUploadPage();
   initCart();
   initModals();
 

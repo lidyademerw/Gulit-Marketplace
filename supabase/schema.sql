@@ -110,3 +110,26 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
+
+-- ==========================================
+-- SUPABASE STORAGE BUCKET (product-images)
+-- ==========================================
+insert into storage.buckets (id, name, public)
+values ('product-images', 'product-images', true)
+on conflict (id) do update set public = true;
+
+-- Allow public read access to uploaded product images
+drop policy if exists "Public read access for product-images" on storage.objects;
+create policy "Public read access for product-images"
+  on storage.objects
+  for select
+  to public
+  using (bucket_id = 'product-images');
+
+-- Allow authenticated users to upload product images
+drop policy if exists "Authenticated users can upload product images" on storage.objects;
+create policy "Authenticated users can upload product images"
+  on storage.objects
+  for insert
+  to authenticated
+  with check (bucket_id = 'product-images');

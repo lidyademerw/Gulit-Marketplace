@@ -116,30 +116,21 @@ export function closeZoom() {
 }
 
 export function initModals() {
-  document.querySelectorAll(".product-card > img").forEach((img) => {
-    img.addEventListener("click", function () {
-      const card = this.closest(".product-card");
+  document.addEventListener("click", (e) => {
+    const img = e.target.closest(".product-card > img");
+    if (img) {
+      const card = img.closest(".product-card");
       if (!card) return;
-      document.getElementById("zoomed-image").src = this.src;
+      document.getElementById("zoomed-image").src = img.src;
       document.getElementById("zoom-product-name").innerText =
         card.querySelector(".product-label")?.textContent || "";
       document.getElementById("zoom-product-price").innerText =
         card.querySelector(".price-text")?.textContent || "";
       document.getElementById("image-zoom-overlay").style.display = "flex";
       document.body.style.overflow = "hidden";
-    });
-  });
+      return;
+    }
 
-  const overlay = document.getElementById("image-zoom-overlay");
-  if (overlay) {
-    overlay.addEventListener("click", (e) => {
-      if (e.target === overlay) {
-        closeZoom();
-      }
-    });
-  }
-
-  document.addEventListener("click", (e) => {
     if (
       e.target &&
       (e.target.id === "ultimate-close-btn" ||
@@ -151,6 +142,15 @@ export function initModals() {
       window.location.reload();
     }
   });
+
+  const overlay = document.getElementById("image-zoom-overlay");
+  if (overlay) {
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) {
+        closeZoom();
+      }
+    });
+  }
 
   window.closeZoom = closeZoom;
 }

@@ -1,7 +1,10 @@
 import "./styles/style.css";
 import { Navbar, initNavbar } from "./components/Navbar.js";
 import { Hero } from "./components/Hero.js";
-import { ProductCatalog } from "./components/ProductCatalog.js";
+import {
+  ProductCatalog,
+  loadProductCatalog,
+} from "./components/ProductCatalog.js";
 import { InfoSection } from "./components/InfoSection.js";
 import { ProfilePage, initProfileAuth } from "./components/ProfilePage.js";
 import { MobileNav } from "./components/MobileNav.js";
@@ -34,6 +37,7 @@ function renderApp() {
   initUploadPage(showPage);
   initCart();
   initModals();
+  loadProductCatalog();
 }
 
 document.addEventListener("DOMContentLoaded", renderApp);

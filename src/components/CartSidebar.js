@@ -174,8 +174,11 @@ export function checkoutNow() {
 }
 
 export function initCart() {
-  document.querySelectorAll(".cart-btn").forEach((btn) => {
-    btn.addEventListener("click", () => addToCart(btn));
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest(".cart-btn");
+    if (btn) {
+      addToCart(btn);
+    }
   });
 
   window.toggleCart = toggleCart;

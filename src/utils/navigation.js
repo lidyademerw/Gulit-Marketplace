@@ -1,5 +1,6 @@
 import { closeCategoryMenu } from "../components/CategoryMenu.js";
 import {
+  loadSellerConsole,
   loadUserOrders,
   showAuthNotice,
   showAuthScreen,
@@ -44,6 +45,10 @@ export async function showPage(targetId) {
         resolvedTarget === "profile-page" ? "block" : "none";
     if (resolvedTarget === "profile-page" && (await checkAuthenticated())) {
       loadUserOrders();
+      const tabsEl = document.getElementById("dashboard-tabs");
+      if (tabsEl && tabsEl.style.display !== "none") {
+        loadSellerConsole();
+      }
     }
     window.scrollTo(0, 0);
     return;

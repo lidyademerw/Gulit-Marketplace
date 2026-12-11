@@ -1832,3 +1832,120 @@ html {
   background: #fdecea;
   color: #ce3a3a;
 }
+
+/* --- SELLER MANAGEMENT CONSOLE --- */
+.dashboard-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0;
+  background: #f3f4f6;
+  padding: 5px;
+  border-radius: 12px;
+}
+
+.dashboard-tab-btn {
+  flex: 1;
+  border: none;
+  background: transparent;
+  padding: 10px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #555;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+.dashboard-tab-btn.active {
+  background: #2d8a3d;
+  color: white;
+}
+
+.seller-console-section {
+  margin: 20px 0;
+  text-align: left;
+}
+
+.seller-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.seller-stat-box {
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 10px 8px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.seller-stat-label {
+  font-size: 11px;
+  color: #666;
+  font-weight: 600;
+}
+
+.seller-stat-value {
+  font-size: 15px;
+  color: #1f2937;
+}
+
+.seller-sale-card {
+  background: #fafafa;
+  border: 1px solid #e5e5e5;
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.seller-sale-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.seller-sale-meta {
+  font-size: 13px;
+  color: #444;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.seller-sale-meta span {
+  color: #777;
+}
+
+.seller-sale-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+.ship-toggle-btn {
+  border: none;
+  background: #f2994a;
+  color: white;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ship-toggle-btn.shipped {
+  background: #2d8a3d;
+}
+
+.ship-toggle-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}

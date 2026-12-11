@@ -2,6 +2,7 @@ create extension if not exists "pgcrypto";
 
 create table if not exists public.products (
   id uuid primary key default gen_random_uuid(),
+  seller_id uuid references auth.users(id) on delete set null default auth.uid(),
   name text not null,
   price numeric not null check (price >= 0),
   category text not null,
@@ -10,8 +11,12 @@ create table if not exists public.products (
   created_at timestamptz not null default now()
 );
 
+alter table public.products
+  add column if not exists seller_id uuid references auth.users(id) on delete set null default auth.uid();
+
 create index if not exists products_category_idx on public.products (category);
 create index if not exists products_created_at_idx on public.products (created_at);
+create index if not exists products_seller_id_idx on public.products (seller_id);
 
 -- Enable Row Level Security
 alter table public.products enable row level security;
@@ -138,11 +143,15 @@ create policy "Authenticated users can upload product images"
 create table if not exists public.orders (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
+  buyer_email text,
   total_amount numeric not null check (total_amount >= 0),
   status text not null default 'pending' check (status in ('pending', 'paid', 'failed')),
   tx_ref text not null unique,
   created_at timestamptz not null default now()
 );
+
+alter table public.orders
+  add column if not exists buyer_email text;
 
 create index if not exists orders_user_id_idx on public.orders (user_id);
 create index if not exists orders_tx_ref_idx on public.orders (tx_ref);
@@ -152,12 +161,44 @@ alter table public.orders enable row level security;
 grant select, insert, update on table public.orders to authenticated;
 grant all on table public.orders to service_role;
 
+create table if not exists public.order_items (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references public.orders(id) on delete cascade,
+  product_id uuid not null references public.products(id) on delete restrict,
+  quantity int not null default 1 check (quantity > 0),
+  price_at_purchase numeric not null check (price_at_purchase >= 0),
+  is_shipped boolean not null default false
+);
+
+alter table public.order_items
+  add column if not exists is_shipped boolean not null default false;
+
+create index if not exists order_items_order_id_idx on public.order_items (order_id);
+create index if not exists order_items_product_id_idx on public.order_items (product_id);
+
+-- Security-definer helper prevents infinite RLS recursion between orders and order_items
+create or replace function public.is_seller_for_order(target_order_id uuid)
+returns boolean
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select exists (
+    select 1
+    from public.order_items oi
+    join public.products p on p.id = oi.product_id
+    where oi.order_id = target_order_id
+      and p.seller_id = auth.uid()
+  );
+$$;
+
 drop policy if exists "Users can view their own orders" on public.orders;
 create policy "Users can view their own orders"
   on public.orders
   for select
   to authenticated
-  using (auth.uid() = user_id);
+  using (auth.uid() = user_id or public.is_seller_for_order(id));
 
 drop policy if exists "Users can create their own orders" on public.orders;
 create policy "Users can create their own orders"
@@ -174,19 +215,9 @@ create policy "Users can update their own orders"
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
-create table if not exists public.order_items (
-  id uuid primary key default gen_random_uuid(),
-  order_id uuid not null references public.orders(id) on delete cascade,
-  product_id uuid not null references public.products(id) on delete restrict,
-  quantity int not null default 1 check (quantity > 0),
-  price_at_purchase numeric not null check (price_at_purchase >= 0)
-);
-
-create index if not exists order_items_order_id_idx on public.order_items (order_id);
-
 alter table public.order_items enable row level security;
 
-grant select, insert on table public.order_items to authenticated;
+grant select, insert, update on table public.order_items to authenticated;
 grant all on table public.order_items to service_role;
 
 drop policy if exists "Users can view their own order items" on public.order_items;
@@ -201,6 +232,12 @@ create policy "Users can view their own order items"
       where o.id = order_id
         and o.user_id = auth.uid()
     )
+    or exists (
+      select 1
+      from public.products p
+      where p.id = product_id
+        and p.seller_id = auth.uid()
+    )
   );
 
 drop policy if exists "Users can insert their own order items" on public.order_items;
@@ -214,5 +251,27 @@ create policy "Users can insert their own order items"
       from public.orders o
       where o.id = order_id
         and o.user_id = auth.uid()
+    )
+  );
+
+drop policy if exists "Sellers can update shipment status on their items" on public.order_items;
+create policy "Sellers can update shipment status on their items"
+  on public.order_items
+  for update
+  to authenticated
+  using (
+    exists (
+      select 1
+      from public.products p
+      where p.id = product_id
+        and p.seller_id = auth.uid()
+    )
+  )
+  with check (
+    exists (
+      select 1
+      from public.products p
+      where p.id = product_id
+        and p.seller_id = auth.uid()
     )
   );

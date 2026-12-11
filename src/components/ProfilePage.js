@@ -1,6 +1,12 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabaseClient.js";
 import { getCurrentSession, setCurrentSession } from "../lib/authState.js";
-import { getUserOrders } from "../utils/orderService.js";
+import {
+  getUserOrders,
+  getSellerSales as fetchSellerSales,
+  getSellerProductCount,
+  toggleOrderItemShipped,
+  PLATFORM_FEE_RATE,
+} from "../utils/orderService.js";
 
 export function ProfilePage() {
   return `
@@ -219,13 +225,52 @@ export function ProfilePage() {
           >
             <h4>Your Stats:</h4>
             <p>🛍️ Orders: <span id="user-orders-count">0</span></p>
-            <p>📦 Posted Items: 0</p>
+            <p>📦 Posted Items: <span id="user-posted-count">0</span></p>
+          </div>
+
+          <div id="dashboard-tabs" class="dashboard-tabs" style="display: none;">
+            <button
+              type="button"
+              class="dashboard-tab-btn active"
+              data-dashboard-tab="my-orders-section"
+            >
+              My Orders
+            </button>
+            <button
+              type="button"
+              id="seller-console-tab"
+              class="dashboard-tab-btn"
+              data-dashboard-tab="seller-console-section"
+            >
+              Seller Console
+            </button>
           </div>
 
           <div id="my-orders-section" class="my-orders-section">
             <h3 style="margin: 0 0 12px 0; text-align: left; font-size: 18px;">My Orders</h3>
             <div id="orders-container" class="my-orders-list">
               <p style="color: #777; font-size: 14px;">Loading your orders...</p>
+            </div>
+          </div>
+
+          <div id="seller-console-section" class="seller-console-section" style="display: none;">
+            <h3 style="margin: 0 0 12px 0; text-align: left; font-size: 18px;">Seller Console</h3>
+            <div class="seller-stats-grid">
+              <div class="seller-stat-box">
+                <span class="seller-stat-label">Total Products</span>
+                <strong id="seller-total-products" class="seller-stat-value">0</strong>
+              </div>
+              <div class="seller-stat-box">
+                <span class="seller-stat-label">Total Sales</span>
+                <strong id="seller-total-sales" class="seller-stat-value">0</strong>
+              </div>
+              <div class="seller-stat-box">
+                <span class="seller-stat-label">Total Revenue</span>
+                <strong id="seller-total-revenue" class="seller-stat-value">0 Birr</strong>
+              </div>
+            </div>
+            <div id="seller-sales-container" class="my-orders-list">
+              <p style="color: #777; font-size: 14px;">Loading your sales...</p>
             </div>
           </div>
 
@@ -426,10 +471,167 @@ export async function loadUserOrders(explicitUserId) {
     .join("");
 }
 
+function formatMoney(value) {
+  const num = Number(value) || 0;
+  return Number.isInteger(num) ? String(num) : num.toFixed(2);
+}
+
+export async function getSellerSales(explicitSellerId) {
+  let sellerId = explicitSellerId || getCurrentSession()?.user?.id || null;
+  if (!sellerId && supabase) {
+    const { data } = await supabase.auth.getUser();
+    sellerId = data?.user?.id || null;
+  }
+  return fetchSellerSales(sellerId);
+}
+
+export async function loadSellerConsole(explicitSellerId) {
+  const containerEl = document.getElementById("seller-sales-container");
+  const totalProductsEl = document.getElementById("seller-total-products");
+  const totalSalesEl = document.getElementById("seller-total-sales");
+  const totalRevenueEl = document.getElementById("seller-total-revenue");
+  const postedCountEl = document.getElementById("user-posted-count");
+
+  let sellerId = explicitSellerId || getCurrentSession()?.user?.id || null;
+  if (!sellerId && supabase) {
+    const { data } = await supabase.auth.getUser();
+    sellerId = data?.user?.id || null;
+  }
+
+  if (!supabase || !sellerId) {
+    if (totalProductsEl) totalProductsEl.innerText = "0";
+    if (totalSalesEl) totalSalesEl.innerText = "0";
+    if (totalRevenueEl) totalRevenueEl.innerText = "0 Birr";
+    if (postedCountEl) postedCountEl.innerText = "0";
+    if (containerEl) {
+      containerEl.innerHTML =
+        '<p style="color: #777; font-size: 14px;">No sales yet.</p>';
+    }
+    return;
+  }
+
+  if (containerEl) {
+    containerEl.innerHTML =
+      '<p style="color: #777; font-size: 14px;">Loading your sales...</p>';
+  }
+
+  const [productCount, salesResult] = await Promise.all([
+    getSellerProductCount(sellerId),
+    getSellerSales(sellerId),
+  ]);
+
+  if (totalProductsEl) totalProductsEl.innerText = String(productCount);
+  if (postedCountEl) postedCountEl.innerText = String(productCount);
+
+  const { sales, error } = salesResult;
+  if (error) {
+    if (containerEl) {
+      containerEl.innerHTML =
+        '<p style="color: #ce3a3a; font-size: 13px;">Could not load seller sales right now.</p>';
+    }
+    return;
+  }
+
+  const totalItemsSold = sales.reduce(
+    (sum, item) => sum + (Number(item.quantity) || 1),
+    0
+  );
+  const totalRevenue = sales.reduce(
+    (sum, item) =>
+      sum + Number(item.price_at_purchase || 0) * (Number(item.quantity) || 1),
+    0
+  );
+
+  if (totalSalesEl) totalSalesEl.innerText = String(totalItemsSold);
+  if (totalRevenueEl) totalRevenueEl.innerText = `${formatMoney(totalRevenue)} Birr`;
+
+  if (!containerEl) return;
+
+  if (sales.length === 0) {
+    containerEl.innerHTML = `
+      <div class="orders-empty-state">
+        <p>No paid sales recorded yet for your uploaded crafts.</p>
+      </div>
+    `;
+    return;
+  }
+
+  containerEl.innerHTML = sales
+    .map((item) => {
+      const productName = escapeHtml(item.products?.name || "Craft Item");
+      const productImg = escapeHtml(
+        normalizeOrderImage(item.products?.image_url)
+      );
+      const quantity = Number(item.quantity) || 1;
+      const grossAmount = Number(item.price_at_purchase || 0) * quantity;
+      const netEarnings = grossAmount * (1 - PLATFORM_FEE_RATE);
+      const buyerEmail = escapeHtml(
+        item.orders?.buyer_email || "Email unavailable"
+      );
+      const isShipped = Boolean(item.is_shipped);
+      const dateLabel = item.orders?.created_at
+        ? new Date(item.orders.created_at).toLocaleDateString("en-US", {
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+          })
+        : "";
+
+      return `
+        <div class="seller-sale-card">
+          <div class="seller-sale-top">
+            <div class="order-item-info">
+              <img src="${productImg}" alt="${productName}" class="order-item-thumb" />
+              <div>
+                <strong>${productName}</strong>
+                <div class="order-date">Qty: ${quantity}${dateLabel ? ` • ${dateLabel}` : ""}</div>
+              </div>
+            </div>
+            <span class="order-status-badge ${isShipped ? "status-paid" : "status-pending"}">
+              ${isShipped ? "Shipped" : "Pending"}
+            </span>
+          </div>
+          <div class="seller-sale-meta">
+            <div><span>Buyer:</span> <strong>${buyerEmail}</strong></div>
+            <div><span>Earnings (after 5% fee):</span> <strong>${formatMoney(netEarnings)} Birr</strong></div>
+          </div>
+          <div class="seller-sale-actions">
+            <button
+              type="button"
+              class="ship-toggle-btn ${isShipped ? "shipped" : ""}"
+              data-order-item-id="${escapeHtml(item.id)}"
+              data-shipped="${isShipped ? "true" : "false"}"
+            >
+              ${isShipped ? "Shipped ✓ (Undo)" : "Mark as Shipped"}
+            </button>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+export function switchDashboardTab(tabId) {
+  const tabs = ["my-orders-section", "seller-console-section"];
+  tabs.forEach((id) => {
+    const section = document.getElementById(id);
+    if (section) section.style.display = id === tabId ? "block" : "none";
+  });
+
+  document.querySelectorAll(".dashboard-tab-btn").forEach((btn) => {
+    btn.classList.toggle(
+      "active",
+      btn.getAttribute("data-dashboard-tab") === tabId
+    );
+  });
+}
+
 export async function updateProfileUI(session) {
   const displayNameEl = document.getElementById("user-display-name");
   const displayEmailEl = document.getElementById("user-display-email");
   const roleBadgeEl = document.getElementById("user-role-badge");
+  const tabsEl = document.getElementById("dashboard-tabs");
+  const sellerSectionEl = document.getElementById("seller-console-section");
 
   if (session?.user) {
     showAuthNotice("");
@@ -466,14 +668,29 @@ export async function updateProfileUI(session) {
         : "Account Type: Buyer";
     }
 
-    await loadUserOrders(user.id);
+    if (tabsEl) {
+      tabsEl.style.display = isSeller ? "flex" : "none";
+    }
+
+    if (isSeller) {
+      await Promise.all([loadUserOrders(user.id), loadSellerConsole(user.id)]);
+    } else {
+      if (sellerSectionEl) sellerSectionEl.style.display = "none";
+      switchDashboardTab("my-orders-section");
+      const postedCountEl = document.getElementById("user-posted-count");
+      if (postedCountEl) postedCountEl.innerText = "0";
+      await loadUserOrders(user.id);
+    }
   } else {
     if (displayNameEl) displayNameEl.innerText = "Welcome back!";
     if (displayEmailEl) displayEmailEl.innerText = "";
     if (roleBadgeEl) roleBadgeEl.innerText = "";
+    if (tabsEl) tabsEl.style.display = "none";
+    if (sellerSectionEl) sellerSectionEl.style.display = "none";
+    switchDashboardTab("my-orders-section");
     const banner = document.getElementById("order-success-banner");
     if (banner) banner.style.display = "none";
-    await loadUserOrders(null);
+    await Promise.all([loadUserOrders(null), loadSellerConsole(null)]);
 
     const loginCard = document.getElementById("auth-login");
     const noticeEl = document.getElementById("auth-redirect-msg");
@@ -613,6 +830,47 @@ export async function handleLogout() {
 }
 
 export function initProfileAuth() {
+  document.addEventListener("click", async (e) => {
+    const tabBtn = e.target.closest("[data-dashboard-tab]");
+    if (tabBtn) {
+      const tabId = tabBtn.getAttribute("data-dashboard-tab");
+      if (tabId) {
+        switchDashboardTab(tabId);
+        if (tabId === "seller-console-section") {
+          loadSellerConsole();
+        } else {
+          loadUserOrders();
+        }
+      }
+      return;
+    }
+
+    const shipBtn = e.target.closest(".ship-toggle-btn");
+    if (shipBtn) {
+      const orderItemId = shipBtn.getAttribute("data-order-item-id");
+      const currentlyShipped = shipBtn.getAttribute("data-shipped") === "true";
+      if (!orderItemId) return;
+
+      shipBtn.disabled = true;
+      shipBtn.innerText = "Updating...";
+
+      const { error } = await toggleOrderItemShipped(
+        orderItemId,
+        !currentlyShipped
+      );
+      if (error) {
+        alert(`Could not update shipment status: ${error.message}`);
+        shipBtn.disabled = false;
+        shipBtn.innerText = currentlyShipped
+          ? "Shipped ✓ (Undo)"
+          : "Mark as Shipped";
+        return;
+      }
+
+      await loadSellerConsole();
+    }
+  });
+
   window.showAuthScreen = showAuthScreen;
   window.handleSignup = handleSignup;
   window.handleLogin = handleLogin;

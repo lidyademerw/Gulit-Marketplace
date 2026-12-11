@@ -200,8 +200,12 @@ export async function handleProductUpload(e) {
       return;
     }
 
+    const { data: userData } = await supabase.auth.getUser();
+    const sellerId = userData?.user?.id || null;
+
     const { error: insertError } = await supabase.from("products").insert([
       {
+        seller_id: sellerId,
         name,
         price: numericPrice,
         category: selectedCategory,

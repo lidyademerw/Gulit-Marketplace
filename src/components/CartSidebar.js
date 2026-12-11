@@ -280,6 +280,7 @@ export async function checkoutNow() {
       .insert([
         {
           user_id: session.user.id,
+          buyer_email: session.user.email || "",
           total_amount: totalAmount,
           status: "pending",
           tx_ref: txRef,

@@ -1,19 +1,45 @@
 import "./styles/style.css";
-import { Navbar, initNavbar } from "./components/Navbar.js";
+import { Navbar, initNavbar, updateNavbarAuth } from "./components/Navbar.js";
 import { Hero } from "./components/Hero.js";
 import {
   ProductCatalog,
   loadProductCatalog,
 } from "./components/ProductCatalog.js";
 import { InfoSection } from "./components/InfoSection.js";
-import { ProfilePage, initProfileAuth } from "./components/ProfilePage.js";
+import {
+  ProfilePage,
+  initProfileAuth,
+  updateProfileUI,
+} from "./components/ProfilePage.js";
 import { MobileNav } from "./components/MobileNav.js";
 import { UploadPage, initUploadPage } from "./components/UploadPage.js";
 import { CartSidebar, initCart } from "./components/CartSidebar.js";
 import { Modals, initModals } from "./components/Modals.js";
 import { initNavigation, showPage } from "./utils/navigation.js";
+import { supabase, isSupabaseConfigured } from "./lib/supabaseClient.js";
+import { setCurrentSession } from "./lib/authState.js";
 
-function renderApp() {
+async function syncAuthState(session) {
+  setCurrentSession(session);
+  updateNavbarAuth(session);
+  await updateProfileUI(session);
+}
+
+async function initAuthListener() {
+  if (!isSupabaseConfigured || !supabase) {
+    await syncAuthState(null);
+    return;
+  }
+
+  const { data } = await supabase.auth.getSession();
+  await syncAuthState(data?.session || null);
+
+  supabase.auth.onAuthStateChange((_event, session) => {
+    syncAuthState(session);
+  });
+}
+
+async function renderApp() {
   const app = document.getElementById("app");
   if (!app) return;
 
@@ -37,6 +63,8 @@ function renderApp() {
   initUploadPage(showPage);
   initCart();
   initModals();
+
+  await initAuthListener();
   loadProductCatalog();
 }
 

@@ -1,3 +1,6 @@
+import { supabase, isSupabaseConfigured } from "../lib/supabaseClient.js";
+import { setCurrentSession } from "../lib/authState.js";
+
 export function ProfilePage() {
   return `
     <section id="profile-page" class="page-section" style="display: none">
@@ -19,6 +22,12 @@ export function ProfilePage() {
           >
             Continue
           </button>
+          <div class="auth-footer" style="margin-top: 15px">
+            <p>
+              Already have an account?
+              <a href="#" onclick="showAuthScreen('auth-login'); return false;">Login</a>
+            </p>
+          </div>
         </div>
 
         <!-- SCREEN 2: SIGN UP -->
@@ -59,30 +68,65 @@ export function ProfilePage() {
               <input
                 type="password"
                 id="signup-pass"
-                placeholder="Enter your password"
+                placeholder="Enter your password (min 6 chars)"
               />
             </div>
+            <div
+              class="auth-input-group"
+              style="
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                margin-top: 10px;
+                padding-left: 6px;
+              "
+            >
+              <input
+                type="checkbox"
+                id="signup-is-seller"
+                style="width: auto; accent-color: #2d8a3d; cursor: pointer"
+              />
+              <label
+                for="signup-is-seller"
+                style="
+                  margin: 0;
+                  font-size: 14px;
+                  color: #333;
+                  cursor: pointer;
+                "
+              >
+                I am a Craftswoman/Seller
+              </label>
+            </div>
             <p id="signup-error-line" class="auth-error-text"></p>
-            <button class="auth-btn-primary" onclick="handleSignup()">
+            <button
+              id="signup-submit-btn"
+              class="auth-btn-primary"
+              onclick="handleSignup()"
+            >
               Continue
             </button>
           </div>
           <div class="auth-footer">
+            <p>
+              Already have an account?
+              <a href="#" onclick="showAuthScreen('auth-login'); return false;">Login</a>
+            </p>
             <p>OR Sign up with</p>
             <div class="social-icons">
-              <button class="social-btn google-btn">
+              <button class="social-btn google-btn" type="button">
                 <img
                   src="https://upload.wikimedia.org/wikipedia/commons/c/c1/Google_%22G%22_logo.svg"
                   class="social-img"
                 />
               </button>
-              <button class="social-btn facebook-btn">
+              <button class="social-btn facebook-btn" type="button">
                 <img
                   src="https://upload.wikimedia.org/wikipedia/commons/b/b9/2023_Facebook_icon.svg"
                   class="social-img"
                 />
               </button>
-              <button class="social-btn twitter-btn">
+              <button class="social-btn twitter-btn" type="button">
                 <i class="fa-brands fa-x-twitter"></i>
               </button>
             </div>
@@ -92,6 +136,19 @@ export function ProfilePage() {
         <!-- SCREEN 3: LOGIN -->
         <div id="auth-login" class="auth-card" style="display: none">
           <div class="auth-header">
+            <p
+              id="auth-redirect-msg"
+              style="
+                display: none;
+                background: #fff3cd;
+                color: #856404;
+                padding: 10px 14px;
+                border-radius: 10px;
+                font-size: 13px;
+                font-weight: 600;
+                margin-bottom: 12px;
+              "
+            ></p>
             <h2>Good Afternoon!</h2>
             <p>Welcome to Gulit Mart</p>
           </div>
@@ -123,14 +180,18 @@ export function ProfilePage() {
                 font-size: 13px;
               "
             ></p>
-            <button class="auth-btn-primary" onclick="handleLogin()">
+            <button
+              id="login-submit-btn"
+              class="auth-btn-primary"
+              onclick="handleLogin()"
+            >
               Login
             </button>
           </div>
           <div class="auth-footer">
             <p>
               Don't have account?
-              <a href="#" onclick="showAuthScreen('auth-signup')">Register?</a>
+              <a href="#" onclick="showAuthScreen('auth-signup'); return false;">Register?</a>
             </p>
           </div>
         </div>
@@ -139,7 +200,8 @@ export function ProfilePage() {
         <div id="auth-dashboard" class="auth-card" style="display: none">
           <div class="auth-logo">👤</div>
           <h2 id="user-display-name">Welcome back!</h2>
-          <p>You are logged into your Gulit Account.</p>
+          <p id="user-display-email" style="color: #555; font-weight: 600; margin-bottom: 8px;"></p>
+          <p id="user-role-badge" style="color: #2d8a3d; font-size: 13px; font-weight: 600;"></p>
           <div
             style="
               margin: 20px 0;
@@ -180,57 +242,212 @@ export function showAuthScreen(screenId) {
   });
 }
 
-export function checkAuthStatus() {
-  const isLoggedIn = localStorage.getItem("isLoggedIn");
-  const userName = localStorage.getItem("currentUser");
-  if (isLoggedIn === "true") {
+export function showAuthNotice(message) {
+  const noticeEl = document.getElementById("auth-redirect-msg");
+  if (!noticeEl) return;
+  if (message) {
+    noticeEl.innerText = message;
+    noticeEl.style.display = "block";
+  } else {
+    noticeEl.innerText = "";
+    noticeEl.style.display = "none";
+  }
+}
+
+function setInlineError(elementId, message) {
+  const el = document.getElementById(elementId);
+  if (!el) return;
+  if (message) {
+    el.innerText = message;
+    el.style.display = "block";
+  } else {
+    el.innerText = "";
+    el.style.display = "none";
+  }
+}
+
+export async function updateProfileUI(session) {
+  const displayNameEl = document.getElementById("user-display-name");
+  const displayEmailEl = document.getElementById("user-display-email");
+  const roleBadgeEl = document.getElementById("user-role-badge");
+
+  if (session?.user) {
+    showAuthNotice("");
     showAuthScreen("auth-dashboard");
-    const display = document.getElementById("user-display-name");
-    if (display) display.innerText = "Welcome, " + userName + "!";
-  } else {
-    showAuthScreen("auth-welcome");
-  }
-}
 
-export function handleSignup() {
-  const name = document.getElementById("signup-name").value.trim();
-  const email = document.getElementById("signup-email").value.trim();
-  const pass = document.getElementById("signup-pass").value.trim();
-  if (name && email && pass) {
-    localStorage.setItem(email, JSON.stringify({ name, email, pass }));
-    alert("Signup Successful! Please Login.");
-    showAuthScreen("auth-login");
-  } else {
-    alert("Please fill all fields!");
-  }
-}
+    const user = session.user;
+    let fullName = user.user_metadata?.full_name || "";
+    let isSeller = Boolean(user.user_metadata?.is_seller);
 
-export function handleLogin() {
-  const email = document.getElementById("login-email").value.trim();
-  const pass = document.getElementById("login-pass").value.trim();
-  const saved = localStorage.getItem(email);
-  if (saved) {
-    const user = JSON.parse(saved);
-    if (user.pass === pass) {
-      localStorage.setItem("isLoggedIn", "true");
-      localStorage.setItem("currentUser", user.name);
-      checkAuthStatus();
-    } else {
-      alert("Wrong password!");
+    if (supabase) {
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("full_name, is_seller, role")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (profile) {
+        fullName = profile.full_name || fullName;
+        isSeller = Boolean(profile.is_seller);
+      }
+    }
+
+    if (displayNameEl) {
+      displayNameEl.innerText = fullName
+        ? `Welcome, ${fullName}!`
+        : "Welcome back!";
+    }
+    if (displayEmailEl) {
+      displayEmailEl.innerText = user.email || "";
+    }
+    if (roleBadgeEl) {
+      roleBadgeEl.innerText = isSeller
+        ? "Account Type: Craftswoman / Seller"
+        : "Account Type: Buyer";
     }
   } else {
-    alert("User not found!");
+    if (displayNameEl) displayNameEl.innerText = "Welcome back!";
+    if (displayEmailEl) displayEmailEl.innerText = "";
+    if (roleBadgeEl) roleBadgeEl.innerText = "";
+
+    const loginCard = document.getElementById("auth-login");
+    const noticeEl = document.getElementById("auth-redirect-msg");
+    const hasNotice = noticeEl && noticeEl.style.display === "block";
+    if (!hasNotice && (!loginCard || loginCard.style.display === "none")) {
+      showAuthScreen("auth-welcome");
+    }
   }
 }
 
-export function handleLogout() {
-  localStorage.removeItem("isLoggedIn");
-  localStorage.removeItem("currentUser");
-  location.reload();
+export async function handleSignup() {
+  const name = document.getElementById("signup-name")?.value.trim() || "";
+  const email = document.getElementById("signup-email")?.value.trim() || "";
+  const password = document.getElementById("signup-pass")?.value.trim() || "";
+  const isSeller = Boolean(
+    document.getElementById("signup-is-seller")?.checked
+  );
+
+  setInlineError("signup-error", "");
+  setInlineError("signup-error-line", "");
+
+  if (!name || !email || !password) {
+    setInlineError("signup-error", "Please fill in your name, email, and password.");
+    return;
+  }
+
+  if (!isSupabaseConfigured || !supabase) {
+    setInlineError("signup-error", "Supabase is not configured in .env.");
+    return;
+  }
+
+  const submitBtn = document.getElementById("signup-submit-btn");
+  if (submitBtn) submitBtn.disabled = true;
+
+  try {
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          full_name: name,
+          is_seller: isSeller,
+        },
+      },
+    });
+
+    if (error) {
+      setInlineError("signup-error", error.message);
+      return;
+    }
+
+    if (data.user && data.session) {
+      const { error: profileError } = await supabase.from("profiles").upsert(
+        {
+          id: data.user.id,
+          email: data.user.email || email,
+          full_name: name,
+          is_seller: isSeller,
+          role: isSeller ? "seller" : "buyer",
+        },
+        { onConflict: "id" }
+      );
+
+      if (profileError) {
+        console.warn("Could not save profile preference:", profileError.message);
+      }
+
+      setCurrentSession(data.session);
+      await updateProfileUI(data.session);
+    } else {
+      alert(
+        "Signup successful! Please check your email to verify your account, then log in."
+      );
+      showAuthScreen("auth-login");
+    }
+  } catch (err) {
+    setInlineError("signup-error", "An unexpected error occurred during signup.");
+    console.error(err);
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
+}
+
+export async function handleLogin() {
+  const email = document.getElementById("login-email")?.value.trim() || "";
+  const password = document.getElementById("login-pass")?.value.trim() || "";
+
+  setInlineError("login-error", "");
+
+  if (!email || !password) {
+    setInlineError("login-error", "Please enter both email and password.");
+    return;
+  }
+
+  if (!isSupabaseConfigured || !supabase) {
+    setInlineError("login-error", "Supabase is not configured in .env.");
+    return;
+  }
+
+  const submitBtn = document.getElementById("login-submit-btn");
+  if (submitBtn) submitBtn.disabled = true;
+
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (error) {
+      setInlineError("login-error", error.message);
+      return;
+    }
+
+    showAuthNotice("");
+    setCurrentSession(data.session);
+    await updateProfileUI(data.session);
+  } catch (err) {
+    setInlineError("login-error", "An unexpected error occurred during login.");
+    console.error(err);
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
+}
+
+export async function handleLogout() {
+  if (supabase) {
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      console.error("Logout failed:", error.message);
+      return;
+    }
+  }
+  setCurrentSession(null);
+  showAuthNotice("");
+  await updateProfileUI(null);
+  showAuthScreen("auth-login");
 }
 
 export function initProfileAuth() {
-  checkAuthStatus();
   window.showAuthScreen = showAuthScreen;
   window.handleSignup = handleSignup;
   window.handleLogin = handleLogin;

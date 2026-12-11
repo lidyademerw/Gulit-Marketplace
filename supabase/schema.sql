@@ -1,6 +1,3 @@
--- Gulit-Marketplace Supabase Schema
--- Run this script in the Supabase SQL Editor (https://app.supabase.com)
-
 create extension if not exists "pgcrypto";
 
 create table if not exists public.products (
@@ -19,7 +16,6 @@ create index if not exists products_created_at_idx on public.products (created_a
 -- Enable Row Level Security
 alter table public.products enable row level security;
 
--- Grant table privileges to Supabase API roles
 grant usage on schema public to anon, authenticated, service_role;
 grant select, insert on table public.products to anon, authenticated;
 grant all on table public.products to service_role;
@@ -39,3 +35,78 @@ create policy "Allow insert for seeding and uploads"
   for insert
   to public
   with check (true);
+
+-- ==========================================
+-- PROFILES TABLE (Linked to Supabase Auth)
+-- ==========================================
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  email text,
+  full_name text,
+  is_seller boolean not null default false,
+  role text not null default 'buyer',
+  created_at timestamptz not null default now()
+);
+
+alter table public.profiles enable row level security;
+
+grant select, insert, update on table public.profiles to authenticated;
+grant all on table public.profiles to service_role;
+
+drop policy if exists "Users can view their own profile" on public.profiles;
+create policy "Users can view their own profile"
+  on public.profiles
+  for select
+  to authenticated
+  using (auth.uid() = id);
+
+drop policy if exists "Users can insert their own profile" on public.profiles;
+create policy "Users can insert their own profile"
+  on public.profiles
+  for insert
+  to authenticated
+  with check (auth.uid() = id);
+
+drop policy if exists "Users can update their own profile" on public.profiles;
+create policy "Users can update their own profile"
+  on public.profiles
+  for update
+  to authenticated
+  using (auth.uid() = id)
+  with check (auth.uid() = id);
+
+-- Automatically create a profile row when a new user signs up
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  seller_flag boolean;
+begin
+  seller_flag := coalesce((new.raw_user_meta_data ->> 'is_seller')::boolean, false);
+
+  insert into public.profiles (id, email, full_name, is_seller, role)
+  values (
+    new.id,
+    new.email,
+    coalesce(new.raw_user_meta_data ->> 'full_name', ''),
+    seller_flag,
+    case when seller_flag then 'seller' else 'buyer' end
+  )
+  on conflict (id) do update
+  set
+    email = excluded.email,
+    full_name = excluded.full_name,
+    is_seller = excluded.is_seller,
+    role = excluded.role;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();

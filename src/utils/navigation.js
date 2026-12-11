@@ -1,16 +1,43 @@
 import { closeCategoryMenu } from "../components/CategoryMenu.js";
+import { showAuthNotice, showAuthScreen } from "../components/ProfilePage.js";
+import { isLoggedIn, setCurrentSession } from "../lib/authState.js";
+import { supabase } from "../lib/supabaseClient.js";
 
-export function showPage(targetId) {
+async function checkAuthenticated() {
+  if (isLoggedIn()) return true;
+  if (!supabase) return false;
+
+  const { data } = await supabase.auth.getSession();
+  if (data?.session?.user) {
+    setCurrentSession(data.session);
+    return true;
+  }
+  return false;
+}
+
+export async function showPage(targetId) {
+  let resolvedTarget = targetId;
+
+  if (resolvedTarget === "upload-page") {
+    const authenticated = await checkAuthenticated();
+    if (!authenticated) {
+      resolvedTarget = "profile-page";
+      showAuthNotice("Please login to upload products");
+      showAuthScreen("auth-login");
+    }
+  }
+
   const market = document.getElementById("market-view");
   const upload = document.getElementById("upload-page");
   const profile = document.getElementById("profile-page");
 
-  if (targetId === "upload-page" || targetId === "profile-page") {
+  if (resolvedTarget === "upload-page" || resolvedTarget === "profile-page") {
     if (market) market.style.display = "none";
     if (upload)
-      upload.style.display = targetId === "upload-page" ? "block" : "none";
+      upload.style.display = resolvedTarget === "upload-page" ? "block" : "none";
     if (profile)
-      profile.style.display = targetId === "profile-page" ? "block" : "none";
+      profile.style.display =
+        resolvedTarget === "profile-page" ? "block" : "none";
     window.scrollTo(0, 0);
     return;
   }
@@ -23,7 +50,7 @@ export function showPage(targetId) {
     const sections = market.querySelectorAll(".page-section, .hero");
     sections.forEach((s) => (s.style.display = "block"));
 
-    const targetElement = document.getElementById(targetId);
+    const targetElement = document.getElementById(resolvedTarget);
     if (targetElement) {
       setTimeout(() => {
         targetElement.scrollIntoView({
@@ -36,15 +63,17 @@ export function showPage(targetId) {
 }
 
 export function initNavigation() {
-  const navItems = document.querySelectorAll("[data-page]");
-  navItems.forEach((item) => {
-    item.addEventListener("click", function (e) {
-      e.preventDefault();
-      const targetId = this.getAttribute("data-page");
-      if (targetId) {
-        showPage(targetId);
-        closeCategoryMenu();
-      }
-    });
+  document.addEventListener("click", (e) => {
+    const item = e.target.closest("[data-page]");
+    if (!item) return;
+
+    if (item.getAttribute("data-auth-action") === "logout") return;
+
+    e.preventDefault();
+    const targetId = item.getAttribute("data-page");
+    if (targetId) {
+      showPage(targetId);
+      closeCategoryMenu();
+    }
   });
 }

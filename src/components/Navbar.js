@@ -1,4 +1,5 @@
 import { CategoryMenu, initCategoryMenu } from "./CategoryMenu.js";
+import { handleLogout, showAuthScreen } from "./ProfilePage.js";
 
 export function Navbar() {
   return `
@@ -30,6 +31,11 @@ export function Navbar() {
             <i class="fas fa-info-circle"></i> Info
           </a>
         </li>
+        <li>
+          <a href="#" id="nav-auth-btn" class="nav-item" data-page="profile-page">
+            <i class="fas fa-sign-in-alt"></i> Login
+          </a>
+        </li>
       </ul>
 
       <div class="search-container">
@@ -40,8 +46,36 @@ export function Navbar() {
   `;
 }
 
+export function updateNavbarAuth(session) {
+  const authBtn = document.getElementById("nav-auth-btn");
+  if (!authBtn) return;
+
+  if (session?.user) {
+    authBtn.innerHTML = '<i class="fas fa-sign-out-alt"></i> Logout';
+    authBtn.setAttribute("data-auth-action", "logout");
+    authBtn.removeAttribute("data-page");
+  } else {
+    authBtn.innerHTML = '<i class="fas fa-sign-in-alt"></i> Login';
+    authBtn.removeAttribute("data-auth-action");
+    authBtn.setAttribute("data-page", "profile-page");
+  }
+}
+
 export function initNavbar(onNavigate) {
   initCategoryMenu();
+
+  const authBtn = document.getElementById("nav-auth-btn");
+  if (authBtn) {
+    authBtn.addEventListener("click", async (e) => {
+      if (authBtn.getAttribute("data-auth-action") === "logout") {
+        e.preventDefault();
+        e.stopPropagation();
+        await handleLogout();
+        return;
+      }
+      showAuthScreen("auth-login");
+    });
+  }
 
   const searchInput = document.getElementById("search-input");
   const searchBtn = document.getElementById("search-btn");

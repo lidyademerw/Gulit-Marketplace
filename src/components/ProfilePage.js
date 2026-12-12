@@ -1,13 +1,10 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabaseClient.js";
 import { getCurrentSession, setCurrentSession } from "../lib/authState.js";
 import { addToCart, showToast } from "./CartSidebar.js";
-import {
-  openConfirmModal,
-  openEditProductModal,
-  openSuccessModal,
-} from "./Modals.js";
+import { openConfirmModal, openEditProductModal } from "./Modals.js";
 import { refreshNavbarVisibility, updateNavbarAuth } from "./Navbar.js";
 import { loadProductCatalog } from "./ProductCatalog.js";
+import { showPage } from "../utils/navigation.js";
 import {
   getUserOrders,
   getSellerSales as fetchSellerSales,
@@ -1176,7 +1173,12 @@ export async function updateProfileUI(session) {
       }
     }
 
-    const initial = (fullName[0] || user.email?.[0] || "G").toUpperCase();
+    const displayName = (
+      fullName ||
+      user.user_metadata?.username ||
+      "Gulit Member"
+    ).trim();
+    const initial = (displayName[0] || "G").toUpperCase();
     if (avatarInitialEl) {
       if (avatarUrl) {
         avatarInitialEl.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="Avatar" class="nav-avatar-img" />`;
@@ -1198,16 +1200,17 @@ export async function updateProfileUI(session) {
     }
 
     if (displayNameEl) {
-      displayNameEl.innerText = fullName
-        ? `Welcome back, ${fullName}`
-        : "Welcome back!";
+      displayNameEl.innerText = `Welcome back, ${displayName}`;
     }
     if (displayEmailEl) {
-      displayEmailEl.innerText = user.email || "";
+      displayEmailEl.innerText = isSeller ? `@${displayName} • Craftswoman` : `@${displayName}`;
+      displayEmailEl.style.display = "block";
     }
     if (roleBadgeEl) {
       roleBadgeEl.innerText = isSeller ? "Craftswoman / Seller" : "Buyer";
     }
+
+    updateNavbarAuth(session, displayName);
 
     if (settingsNameInput) settingsNameInput.value = fullName;
     if (settingsPhoneInput) settingsPhoneInput.value = phone;
@@ -1254,6 +1257,14 @@ export async function updateProfileUI(session) {
   }
 }
 
+async function completeAuthenticatedSession(session, fallbackName = "") {
+  showAuthNotice("");
+  setCurrentSession(session);
+  refreshNavbarVisibility(true);
+  updateNavbarAuth(session, fallbackName);
+  await updateProfileUI(session);
+}
+
 export async function handleSignup() {
   const name = document.getElementById("signup-name")?.value.trim() || "";
   const email = document.getElementById("signup-email")?.value.trim() || "";
@@ -1288,6 +1299,7 @@ export async function handleSignup() {
       options: {
         data: {
           full_name: name,
+          username: name,
           is_seller: isSeller,
         },
       },
@@ -1298,11 +1310,27 @@ export async function handleSignup() {
       return;
     }
 
-    if (data.user && data.session) {
+    let activeSession = data.session || null;
+    if (!activeSession) {
+      const { data: loginData, error: loginError } =
+        await supabase.auth.signInWithPassword({
+          email,
+          password,
+        });
+
+      if (loginError) {
+        setInlineError("signup-error", loginError.message);
+        return;
+      }
+      activeSession = loginData?.session || null;
+    }
+
+    const activeUser = activeSession?.user || data.user;
+    if (activeUser) {
       const { error: profileError } = await supabase.from("profiles").upsert(
         {
-          id: data.user.id,
-          email: data.user.email || email,
+          id: activeUser.id,
+          email: activeUser.email || email,
           full_name: name,
           is_seller: isSeller,
           role: isSeller ? "seller" : "buyer",
@@ -1313,35 +1341,21 @@ export async function handleSignup() {
       if (profileError) {
         console.warn("Could not save profile preference:", profileError.message);
       }
+    }
 
-      setCurrentSession(data.session);
-      refreshNavbarVisibility(true);
-      updateNavbarAuth(data.session);
-      await updateProfileUI(data.session);
-    } else {
-      await openSuccessModal({
-        eyebrow: "ACCOUNT CREATED",
-        title: "እንኳን ደህና መጡ! (Welcome!)",
-        message:
-          "We sent a verification link to your email. Please verify it to start exploring the marketplace.",
-        okText: "OK",
-      });
+    const signupNameInput = document.getElementById("signup-name");
+    const signupEmailInput = document.getElementById("signup-email");
+    const signupPassInput = document.getElementById("signup-pass");
+    const signupSellerCheckbox = document.getElementById("signup-is-seller");
+    if (signupNameInput) signupNameInput.value = "";
+    if (signupEmailInput) signupEmailInput.value = "";
+    if (signupPassInput) signupPassInput.value = "";
+    if (signupSellerCheckbox) signupSellerCheckbox.checked = false;
 
-      const signupNameInput = document.getElementById("signup-name");
-      const signupEmailInput = document.getElementById("signup-email");
-      const signupPassInput = document.getElementById("signup-pass");
-      const signupSellerCheckbox = document.getElementById("signup-is-seller");
-
-      if (signupNameInput) signupNameInput.value = "";
-      if (signupEmailInput) signupEmailInput.value = "";
-      if (signupPassInput) signupPassInput.value = "";
-      if (signupSellerCheckbox) signupSellerCheckbox.checked = false;
-
-      showAuthScreen("auth-login");
-      const loginEmailInput = document.getElementById("login-email");
-      if (loginEmailInput) {
-        setTimeout(() => loginEmailInput.focus(), 50);
-      }
+    if (activeSession) {
+      await completeAuthenticatedSession(activeSession, name);
+      showToast(`Welcome to the Gulit Community, ${name}! 🇪🇹`);
+      await showPage("home-section");
     }
   } catch (err) {
     setInlineError("signup-error", "An unexpected error occurred during signup.");
@@ -1381,11 +1395,7 @@ export async function handleLogin() {
       return;
     }
 
-    showAuthNotice("");
-    setCurrentSession(data.session);
-    refreshNavbarVisibility(true);
-    updateNavbarAuth(data.session);
-    await updateProfileUI(data.session);
+    await completeAuthenticatedSession(data.session);
   } catch (err) {
     setInlineError("login-error", "An unexpected error occurred during login.");
     console.error(err);

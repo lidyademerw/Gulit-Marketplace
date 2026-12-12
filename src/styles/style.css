@@ -2757,27 +2757,50 @@ button,
   align-items: center;
 }
 
+.nav-avatar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 12px 3px 3px;
+  border-radius: 999px;
+  border: 1px solid rgba(26, 26, 26, 0.14);
+  background: rgba(255, 255, 255, 0.9);
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+.nav-avatar-pill:hover {
+  border-color: var(--accent-gold);
+  box-shadow: 0 4px 12px rgba(184, 134, 11, 0.16);
+}
+
+.nav-user-name {
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-charcoal);
+  max-width: 130px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .nav-avatar-btn {
-  width: 40px;
-  height: 40px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   border: 1.5px solid var(--accent-gold);
   background: var(--accent-green);
   color: #ffffff;
   font-family: var(--font-heading);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
   overflow: hidden;
   padding: 0;
-}
-
-.nav-avatar-btn:hover {
-  transform: scale(1.04);
-  box-shadow: 0 4px 12px rgba(184, 134, 11, 0.25);
+  flex-shrink: 0;
 }
 
 .nav-avatar-img {

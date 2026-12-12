@@ -91,17 +91,20 @@ export function Navbar() {
             <button
               type="button"
               id="nav-avatar-btn"
-              class="nav-avatar-btn"
+              class="nav-avatar-pill"
               aria-label="Open user menu"
               aria-expanded="false"
             >
-              <span id="nav-avatar-initial">G</span>
+              <span id="nav-avatar-circle" class="nav-avatar-btn">
+                <span id="nav-avatar-initial">G</span>
+              </span>
+              <span id="nav-user-name" class="nav-user-name">Gulit Member</span>
             </button>
 
             <div id="user-dropdown-menu" class="user-dropdown-menu" style="display: none">
               <div class="user-dropdown-header">
                 <strong id="dropdown-user-name">Gulit Member</strong>
-                <span id="dropdown-user-email"></span>
+                <span id="dropdown-user-role">Gulit Community</span>
               </div>
               <button type="button" class="user-dropdown-item" data-avatar-action="dashboard">
                 Dashboard
@@ -192,32 +195,44 @@ export function refreshNavbarVisibility(isLoggedIn) {
   }
 }
 
-export function updateNavbarAuth(session) {
+export function updateNavbarAuth(session, profileName = "") {
   const loggedIn = Boolean(session?.user);
   refreshNavbarVisibility(loggedIn);
 
-  const avatarBtn = document.getElementById("nav-avatar-btn");
+  const avatarCircle = document.getElementById("nav-avatar-circle");
+  const navUserName = document.getElementById("nav-user-name");
   const dropdownName = document.getElementById("dropdown-user-name");
-  const dropdownEmail = document.getElementById("dropdown-user-email");
+  const dropdownRole = document.getElementById("dropdown-user-role");
   const dropdownMenu = document.getElementById("user-dropdown-menu");
 
   if (dropdownMenu) dropdownMenu.style.display = "none";
 
   if (loggedIn) {
-    const fullName = (session.user.user_metadata?.full_name || "").trim();
-    const email = session.user.email || "";
+    const fullName = (
+      profileName ||
+      session.user.user_metadata?.full_name ||
+      session.user.user_metadata?.username ||
+      ""
+    ).trim();
+    const displayName = fullName || "Gulit Member";
+    const isSeller = Boolean(session.user.user_metadata?.is_seller);
     const avatarUrl = session.user.user_metadata?.avatar_url || "";
-    const initial = (fullName[0] || email[0] || "G").toUpperCase();
+    const initial = (displayName[0] || "G").toUpperCase();
 
-    if (avatarBtn) {
+    if (avatarCircle) {
       if (avatarUrl) {
-        avatarBtn.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="Profile" class="nav-avatar-img" />`;
+        avatarCircle.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="Profile" class="nav-avatar-img" />`;
       } else {
-        avatarBtn.innerHTML = `<span id="nav-avatar-initial">${escapeHtml(initial)}</span>`;
+        avatarCircle.innerHTML = `<span id="nav-avatar-initial">${escapeHtml(initial)}</span>`;
       }
     }
-    if (dropdownName) dropdownName.innerText = fullName || "Gulit Member";
-    if (dropdownEmail) dropdownEmail.innerText = email;
+    if (navUserName) navUserName.innerText = displayName;
+    if (dropdownName) dropdownName.innerText = displayName;
+    if (dropdownRole) {
+      dropdownRole.innerText = isSeller ? "Craftswoman / Seller" : "Gulit Member";
+    }
+  } else {
+    if (navUserName) navUserName.innerText = "";
   }
 }
 

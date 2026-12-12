@@ -195,7 +195,11 @@ export function refreshNavbarVisibility(isLoggedIn) {
   }
 }
 
-export function updateNavbarAuth(session, profileName = "") {
+export function updateNavbarAuth(
+  session,
+  profileName = "",
+  profileAvatarUrl = ""
+) {
   const loggedIn = Boolean(session?.user);
   refreshNavbarVisibility(loggedIn);
 
@@ -211,17 +215,22 @@ export function updateNavbarAuth(session, profileName = "") {
     const fullName = (
       profileName ||
       session.user.user_metadata?.full_name ||
+      session.user.user_metadata?.name ||
       session.user.user_metadata?.username ||
       ""
     ).trim();
     const displayName = fullName || "Gulit Member";
     const isSeller = Boolean(session.user.user_metadata?.is_seller);
-    const avatarUrl = session.user.user_metadata?.avatar_url || "";
+    const avatarUrl =
+      profileAvatarUrl ||
+      session.user.user_metadata?.avatar_url ||
+      session.user.user_metadata?.picture ||
+      "";
     const initial = (displayName[0] || "G").toUpperCase();
 
     if (avatarCircle) {
       if (avatarUrl) {
-        avatarCircle.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="Profile" class="nav-avatar-img" />`;
+        avatarCircle.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="Profile" class="nav-avatar-img" referrerpolicy="no-referrer" />`;
       } else {
         avatarCircle.innerHTML = `<span id="nav-avatar-initial">${escapeHtml(initial)}</span>`;
       }

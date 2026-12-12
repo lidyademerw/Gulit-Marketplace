@@ -128,39 +128,22 @@ export function ProfilePage() {
               Already have an account?
               <a href="#" onclick="showAuthScreen('auth-login'); return false;">Login</a>
             </p>
-            <p>OR Sign up with</p>
+            <div class="auth-divider">
+              <span>Or continue with Google</span>
+            </div>
             <div class="social-icons">
               <button
-                class="social-btn google-btn"
+                id="google-signup-btn"
+                class="social-btn google-btn google-pill-btn"
                 type="button"
-                data-social-provider="Google"
-                aria-label="Sign up with Google"
+                aria-label="Continue with Google"
               >
                 <img
                   src="https://upload.wikimedia.org/wikipedia/commons/c/c1/Google_%22G%22_logo.svg"
                   alt="Google"
                   class="social-img"
                 />
-              </button>
-              <button
-                class="social-btn facebook-btn"
-                type="button"
-                data-social-provider="Facebook"
-                aria-label="Sign up with Facebook"
-              >
-                <img
-                  src="https://upload.wikimedia.org/wikipedia/commons/b/b9/2023_Facebook_icon.svg"
-                  alt="Facebook"
-                  class="social-img"
-                />
-              </button>
-              <button
-                class="social-btn twitter-btn"
-                type="button"
-                data-social-provider="X"
-                aria-label="Sign up with X"
-              >
-                <i class="fa-brands fa-x-twitter"></i>
+                <span>Continue with Google</span>
               </button>
             </div>
           </div>
@@ -226,6 +209,24 @@ export function ProfilePage() {
               Don't have account?
               <a href="#" onclick="showAuthScreen('auth-signup'); return false;">Register?</a>
             </p>
+            <div class="auth-divider">
+              <span>Or continue with Google</span>
+            </div>
+            <div class="social-icons">
+              <button
+                id="google-login-btn"
+                class="social-btn google-btn google-pill-btn"
+                type="button"
+                aria-label="Continue with Google"
+              >
+                <img
+                  src="https://upload.wikimedia.org/wikipedia/commons/c/c1/Google_%22G%22_logo.svg"
+                  alt="Google"
+                  class="social-img"
+                />
+                <span>Continue with Google</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1153,9 +1154,11 @@ export async function updateProfileUI(session) {
     showAuthScreen("auth-dashboard");
 
     const user = session.user;
-    let fullName = user.user_metadata?.full_name || "";
+    let fullName =
+      user.user_metadata?.full_name || user.user_metadata?.name || "";
     let phone = user.user_metadata?.phone || "";
-    let avatarUrl = user.user_metadata?.avatar_url || "";
+    let avatarUrl =
+      user.user_metadata?.avatar_url || user.user_metadata?.picture || "";
     let isSeller = Boolean(user.user_metadata?.is_seller);
 
     if (supabase) {
@@ -1181,7 +1184,7 @@ export async function updateProfileUI(session) {
     const initial = (displayName[0] || "G").toUpperCase();
     if (avatarInitialEl) {
       if (avatarUrl) {
-        avatarInitialEl.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="Avatar" class="nav-avatar-img" />`;
+        avatarInitialEl.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="Avatar" class="nav-avatar-img" referrerpolicy="no-referrer" />`;
       } else {
         avatarInitialEl.innerText = initial;
       }
@@ -1191,6 +1194,7 @@ export async function updateProfileUI(session) {
       settingsAvatarInitial.innerText = initial;
       if (avatarUrl) {
         settingsAvatarPreview.src = avatarUrl;
+        settingsAvatarPreview.setAttribute("referrerpolicy", "no-referrer");
         settingsAvatarPreview.style.display = "block";
         settingsAvatarInitial.style.display = "none";
       } else {
@@ -1210,7 +1214,7 @@ export async function updateProfileUI(session) {
       roleBadgeEl.innerText = isSeller ? "Craftswoman / Seller" : "Buyer";
     }
 
-    updateNavbarAuth(session, displayName);
+    updateNavbarAuth(session, displayName, avatarUrl);
 
     if (settingsNameInput) settingsNameInput.value = fullName;
     if (settingsPhoneInput) settingsPhoneInput.value = phone;
@@ -1404,6 +1408,40 @@ export async function handleLogin() {
   }
 }
 
+export async function handleGoogleLogin() {
+  setInlineError("login-error", "");
+  setInlineError("signup-error", "");
+
+  if (!isSupabaseConfigured || !supabase) {
+    const msg = "Supabase is not configured in .env.";
+    setInlineError("login-error", msg);
+    setInlineError("signup-error", msg);
+    return;
+  }
+
+  try {
+    sessionStorage.setItem("gulit_oauth_provider", "google");
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: window.location.origin,
+      },
+    });
+
+    if (error) {
+      sessionStorage.removeItem("gulit_oauth_provider");
+      setInlineError("login-error", error.message);
+      setInlineError("signup-error", error.message);
+    }
+  } catch (err) {
+    sessionStorage.removeItem("gulit_oauth_provider");
+    const msg = "Unable to connect to Google login. Please try again.";
+    setInlineError("login-error", msg);
+    setInlineError("signup-error", msg);
+    console.error(err);
+  }
+}
+
 export async function handleLogout() {
   if (supabase) {
     const { error } = await supabase.auth.signOut();
@@ -1421,6 +1459,15 @@ export async function handleLogout() {
 }
 
 export function initProfileAuth() {
+  const googleLoginBtn = document.getElementById("google-login-btn");
+  const googleSignupBtn = document.getElementById("google-signup-btn");
+  if (googleLoginBtn) {
+    googleLoginBtn.addEventListener("click", handleGoogleLogin);
+  }
+  if (googleSignupBtn) {
+    googleSignupBtn.addEventListener("click", handleGoogleLogin);
+  }
+
   document.addEventListener("change", (e) => {
     if (e.target?.id !== "settings-avatar-input") return;
     const file = e.target.files?.[0];
@@ -1440,14 +1487,6 @@ export function initProfileAuth() {
   });
 
   document.addEventListener("click", async (e) => {
-    const socialBtn = e.target.closest(".social-btn");
-    if (socialBtn) {
-      const provider =
-        socialBtn.getAttribute("data-social-provider") || "Social login";
-      showToast(`${provider} login is coming soon!`);
-      return;
-    }
-
     const routeBtn = e.target.closest("[data-dashboard-route]");
     if (routeBtn) {
       const routeName = routeBtn.getAttribute("data-dashboard-route");
@@ -1659,5 +1698,6 @@ export function initProfileAuth() {
   window.showAuthScreen = showAuthScreen;
   window.handleSignup = handleSignup;
   window.handleLogin = handleLogin;
+  window.handleGoogleLogin = handleGoogleLogin;
   window.handleLogout = handleLogout;
 }

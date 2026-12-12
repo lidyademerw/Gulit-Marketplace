@@ -10,8 +10,6 @@ import {
   showOrderSuccessBanner,
 } from "./ProfilePage.js";
 
-console.log("Sending Key:", import.meta.env.VITE_CHAPA_PUBLIC_KEY);
-
 let cart = [];
 let itemData = { name: "Order", price: 0 };
 
@@ -165,11 +163,12 @@ export function updateCartUI() {
       '<p style="text-align: center; color: #6b7280; padding: 32px 12px; font-size: 14px;">Your shopping bag is empty.</p>';
   } else {
     cart.forEach((item, index) => {
-      const lineTotal = item.price * item.quantity;
+      const lineTotal = Number(item.price) * Number(item.quantity) || 0;
       total += lineTotal;
       const itemKey = escapeHtml(item.productId || String(index));
       const safeName = escapeHtml(item.name);
-      const safeImg = escapeHtml(item.img);
+      const safeImg = escapeHtml(normalizeImageUrl(item.img));
+      const safeQty = Math.max(1, Number(item.quantity) || 1);
 
       list.innerHTML += `
         <div class="cart-item-row">
@@ -200,7 +199,7 @@ export function updateCartUI() {
                 >
                   &minus;
                 </button>
-                <span class="qty-value">${item.quantity}</span>
+                <span class="qty-value">${safeQty}</span>
                 <button
                   type="button"
                   class="qty-btn"
@@ -342,14 +341,23 @@ async function getAuthenticatedSession() {
  */
 async function handlePaymentVerification(orderId, txRef, userId) {
   if (supabase && orderId) {
-    const { error } = await supabase
-      .from("orders")
-      .update({ status: "Paid" })
-      .eq("id", orderId)
-      .eq("tx_ref", txRef);
+    let activeUserId = userId;
+    if (!activeUserId) {
+      const { data: userData } = await supabase.auth.getUser();
+      activeUserId = userData?.user?.id || null;
+    }
 
-    if (error) {
-      console.error("Failed to update order status to paid:", error.message);
+    if (activeUserId) {
+      const { error } = await supabase
+        .from("orders")
+        .update({ status: "Paid" })
+        .eq("id", orderId)
+        .eq("tx_ref", txRef)
+        .eq("user_id", activeUserId);
+
+      if (error) {
+        console.error("Failed to update order status to paid:", error.message);
+      }
     }
   }
 
@@ -497,11 +505,7 @@ export async function checkoutNow() {
       .join(" ") || "User";
 
   const payload = {
-    public_key: (
-      import.meta.env.VITE_CHAPA_PUBLIC_KEY ||
-      chapaPublicKey ||
-      ""
-    ).trim(),
+    public_key: (chapaPublicKey || "").trim(),
     tx_ref: createdOrder.tx_ref,
     amount: plainAmount,
     currency: "ETB",
@@ -528,12 +532,13 @@ export async function checkoutNow() {
     console.log("Chapa Modal Closed");
     wrapper.style.display = "none";
     document.body.style.overflow = "auto";
-    if (!paymentCompleted && supabase && createdOrder?.id) {
+    if (!paymentCompleted && supabase && createdOrder?.id && session?.user?.id) {
       await supabase
         .from("orders")
         .update({ status: "failed" })
         .eq("id", createdOrder.id)
-        .eq("tx_ref", createdOrder.tx_ref);
+        .eq("tx_ref", createdOrder.tx_ref)
+        .eq("user_id", session.user.id);
       await loadUserOrders(session.user.id);
     }
   };

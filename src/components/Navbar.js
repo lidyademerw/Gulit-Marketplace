@@ -357,6 +357,9 @@ export function initNavbar(onNavigate) {
       .map((item) => {
         const name = escapeHtml(item.name);
         const img = escapeHtml(normalizeImageUrl(item.image_url));
+        const price = escapeHtml(
+          Number.isFinite(Number(item.price)) ? Number(item.price) : 0
+        );
         return `
           <button
             type="button"
@@ -365,7 +368,7 @@ export function initNavbar(onNavigate) {
           >
             <img src="${img}" alt="${name}" class="search-suggestion-thumb" />
             <span class="search-suggestion-name">${name}</span>
-            <span class="search-suggestion-price">${item.price} Birr</span>
+            <span class="search-suggestion-price">${price} Birr</span>
           </button>
         `;
       })

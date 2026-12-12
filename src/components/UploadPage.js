@@ -36,12 +36,25 @@ export function UploadPage() {
         <form id="upload-form" class="upload-form" novalidate>
           <div class="input-group">
             <label for="upload-name">የምርት ስም (Product Name)</label>
-            <input type="text" id="upload-name" placeholder="ለምሳሌ፡ ጥበብ ቀሚስ" />
+            <input
+              type="text"
+              id="upload-name"
+              placeholder="ለምሳሌ፡ ጥበብ ቀሚስ"
+              maxlength="120"
+              required
+            />
           </div>
 
           <div class="input-group">
             <label for="upload-price">ዋጋ (Price in Birr)</label>
-            <input type="number" id="upload-price" placeholder="0.00" min="0" step="any" />
+            <input
+              type="number"
+              id="upload-price"
+              placeholder="0.00"
+              min="0"
+              step="any"
+              required
+            />
           </div>
 
           <div class="input-group">
@@ -49,6 +62,7 @@ export function UploadPage() {
             <textarea
               id="upload-description"
               rows="3"
+              maxlength="1000"
               placeholder="ስለ ምርቱ አጭር መግለጫ ይጻፉ (Describe your craft)"
             ></textarea>
           </div>
@@ -129,6 +143,9 @@ function resetUploadForm() {
   selectedCategory = "";
 }
 
+const ALLOWED_CATEGORIES = new Set(["kemis", "mesob", "shkla", "jewelry", "spices"]);
+const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+
 export async function handleProductUpload(e) {
   if (e) e.preventDefault();
   if (isUploading) return;
@@ -147,23 +164,71 @@ export async function handleProductUpload(e) {
 
   setFeedback("", "");
 
-  if (
-    !file ||
-    !name ||
-    !rawPrice ||
-    !Number.isFinite(numericPrice) ||
-    numericPrice < 0 ||
-    !selectedCategory
-  ) {
-    setFeedback(
-      "⚠️ እባክዎ ሁሉንም መረጃዎች በትክክል ያስገቡ (Please fill name, valid price, category, and add a photo)",
-      ""
-    );
+  if (!file) {
+    setFeedback("⚠️ Please select a product photo to upload.", "");
+    return;
+  }
+
+  if (!file.type || !file.type.startsWith("image/")) {
+    setFeedback("⚠️ Only image files (JPG, PNG, WebP) are allowed.", "");
+    return;
+  }
+
+  if (file.size > MAX_IMAGE_SIZE_BYTES) {
+    setFeedback("⚠️ Image size must be 5 MB or less.", "");
+    return;
+  }
+
+  if (!name) {
+    setFeedback("⚠️ Product name cannot be empty.", "");
+    nameInput?.focus();
+    return;
+  }
+
+  if (name.length < 2 || name.length > 120) {
+    setFeedback("⚠️ Product name must be between 2 and 120 characters.", "");
+    nameInput?.focus();
+    return;
+  }
+
+  if (!rawPrice || !Number.isFinite(numericPrice)) {
+    setFeedback("⚠️ Please enter a valid numeric price.", "");
+    priceInput?.focus();
+    return;
+  }
+
+  if (numericPrice < 0) {
+    setFeedback("⚠️ Price cannot be negative.", "");
+    priceInput?.focus();
+    return;
+  }
+
+  if (numericPrice > 10_000_000) {
+    setFeedback("⚠️ Price exceeds the allowed limit.", "");
+    priceInput?.focus();
+    return;
+  }
+
+  if (description.length > 1000) {
+    setFeedback("⚠️ Description must be 1000 characters or less.", "");
+    descInput?.focus();
+    return;
+  }
+
+  if (!selectedCategory || !ALLOWED_CATEGORIES.has(selectedCategory)) {
+    setFeedback("⚠️ Please select a valid product category.", "");
     return;
   }
 
   if (!isSupabaseConfigured || !supabase) {
     setFeedback("Supabase is not configured. Check your .env file.", "");
+    return;
+  }
+
+  const { data: userData } = await supabase.auth.getUser();
+  const sellerId = userData?.user?.id || null;
+  if (!sellerId) {
+    setFeedback("⚠️ Please sign in before uploading products.", "");
     return;
   }
 
@@ -201,9 +266,6 @@ export async function handleProductUpload(e) {
       setFeedback("Could not retrieve public URL for uploaded image.", "");
       return;
     }
-
-    const { data: userData } = await supabase.auth.getUser();
-    const sellerId = userData?.user?.id || null;
 
     const { error: insertError } = await supabase.from("products").insert([
       {

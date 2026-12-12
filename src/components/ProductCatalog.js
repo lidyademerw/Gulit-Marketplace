@@ -78,8 +78,15 @@ export function normalizeImageUrl(rawUrl) {
     return `/images/${localhostMatch[1]}`;
   }
 
-  if (/^https?:\/\//i.test(url) || url.startsWith("data:")) {
+  if (
+    /^https?:\/\//i.test(url) ||
+    /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i.test(url)
+  ) {
     return url;
+  }
+
+  if (/^(?:javascript|vbscript|data):/i.test(url)) {
+    return "/images/homepage1.jpg";
   }
 
   if (url.startsWith("/images/")) {
@@ -100,7 +107,7 @@ export function normalizeImageUrl(rawUrl) {
 function renderProductCard(product) {
   const name = escapeHtml(product.name);
   const imageUrl = escapeHtml(normalizeImageUrl(product.image_url));
-  const priceValue = formatPrice(product.price);
+  const priceValue = escapeHtml(formatPrice(product.price));
   const altText = escapeHtml(product.description || product.name);
 
   return `

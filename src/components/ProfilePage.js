@@ -166,7 +166,7 @@ export function ProfilePage() {
               "
             ></p>
             <h2>Good Afternoon!</h2>
-            <p>Welcome to Gulit Mart</p>
+            <p>Welcome to Gulit market</p>
           </div>
           <div class="auth-form">
             <div class="auth-input-group">
@@ -597,8 +597,15 @@ function normalizeOrderImage(rawUrl) {
     const match = url.match(/\/+(?:images?|image)\/+(.+)$/i);
     if (match) return `/images/${match[1]}`;
   }
-  if (/^https?:\/\//i.test(url) || url.startsWith("data:") || url.startsWith("/images/")) {
+  if (
+    /^https?:\/\//i.test(url) ||
+    /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,/i.test(url) ||
+    url.startsWith("/images/")
+  ) {
     return url;
+  }
+  if (/^(?:javascript|vbscript|data):/i.test(url)) {
+    return "/images/homepage1.jpg";
   }
   return `/images/${url.replace(/^\/?(?:images?|image)\/+/, "")}`;
 }
@@ -751,10 +758,11 @@ export async function loadUserOrders(explicitUserId) {
           const productImg = escapeHtml(
             normalizeOrderImage(item.products?.image_url)
           );
+          const safeQty = Math.max(1, Number(item.quantity) || 1);
           return `
-            <div class="order-thumb-chip" title="${productName} × ${item.quantity}">
+            <div class="order-thumb-chip" title="${productName} × ${safeQty}">
               <img src="${productImg}" alt="${productName}" class="order-item-thumb" />
-              <span class="order-thumb-qty">×${item.quantity}</span>
+              <span class="order-thumb-qty">×${safeQty}</span>
             </div>
           `;
         })
@@ -766,10 +774,12 @@ export async function loadUserOrders(explicitUserId) {
           const productId = escapeHtml(
             item.product_id || item.products?.id || ""
           );
+          const safeQty = Math.max(1, Number(item.quantity) || 1);
+          const safeItemPrice = escapeHtml(formatMoney(item.price_at_purchase));
           return `<div class="order-item-row">
-            <span class="order-item-label">${productName} × ${item.quantity}</span>
+            <span class="order-item-label">${productName} × ${safeQty}</span>
             <div class="order-item-right">
-              <span class="order-item-price">${item.price_at_purchase} Birr</span>
+              <span class="order-item-price">${safeItemPrice} Birr</span>
               ${
                 productId
                   ? `<button type="button" class="btn-buy-again" data-id="${productId}">
@@ -810,9 +820,9 @@ export async function loadUserOrders(explicitUserId) {
           <div class="order-card-header">
             <div>
               <strong title="${escapeHtml(order.id)}">Order #${escapeHtml(shortOrderId)}</strong>
-              <div class="order-date">${dateLabel}</div>
+              <div class="order-date">${escapeHtml(dateLabel)}</div>
             </div>
-            <span class="order-status-badge status-${statusInfo.key}">${statusInfo.label}</span>
+            <span class="order-status-badge status-${escapeHtml(statusInfo.key)}">${escapeHtml(statusInfo.label)}</span>
           </div>
           ${
             thumbnailsHtml
@@ -822,10 +832,10 @@ export async function loadUserOrders(explicitUserId) {
           <div class="order-shipping-progress ${isFailed ? "failed" : ""}">
             <div class="shipping-progress-header">
               <span>Shipping Progress</span>
-              <strong>${progressLabel}</strong>
+              <strong>${escapeHtml(progressLabel)}</strong>
             </div>
             <div class="shipping-progress-track">
-              <div class="shipping-progress-fill" style="width: ${progressPct}%;"></div>
+              <div class="shipping-progress-fill" style="width: ${Number(progressPct) || 0}%;"></div>
             </div>
             <div class="shipping-progress-steps">
               <span>Placed</span>
@@ -838,7 +848,7 @@ export async function loadUserOrders(explicitUserId) {
           </div>
           <div class="order-card-footer">
             <span>Total Price</span>
-            <strong>${order.total_amount} Birr</strong>
+            <strong>${escapeHtml(formatMoney(order.total_amount))} Birr</strong>
           </div>
         </div>
       `;
@@ -1657,10 +1667,16 @@ export function initProfileAuth() {
           },
         });
 
+        const { data: authUserData } = await supabase.auth.getUser();
+        const verifiedUserId = authUserData?.user?.id;
+        if (!verifiedUserId || verifiedUserId !== session.user.id) {
+          throw new Error("Session mismatch. Please sign in again.");
+        }
+
         const { error: profErr } = await supabase.from("profiles").upsert(
           {
-            id: session.user.id,
-            email: session.user.email,
+            id: verifiedUserId,
+            email: authUserData.user.email || session.user.email,
             full_name: fullName,
             phone,
             avatar_url: avatarUrl,

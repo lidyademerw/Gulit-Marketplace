@@ -229,10 +229,34 @@ export async function toggleOrderItemShipped(orderItemId, nextIsShipped) {
     return { data: null, error: new Error("Missing order item ID or Supabase client") };
   }
 
+  const { data: userData } = await supabase.auth.getUser();
+  const sellerId = userData?.user?.id;
+  if (!sellerId) {
+    return {
+      data: null,
+      error: new Error("You must be signed in to update shipment status."),
+    };
+  }
+
+  const { data: ownedItem, error: ownershipError } = await supabase
+    .from("order_items")
+    .select("id, product_id, products!inner(seller_id)")
+    .eq("id", orderItemId)
+    .eq("products.seller_id", sellerId)
+    .maybeSingle();
+
+  if (ownershipError || !ownedItem) {
+    return {
+      data: null,
+      error: new Error("Unauthorized: you can only update shipments for your own products."),
+    };
+  }
+
   const { data, error } = await supabase
     .from("order_items")
     .update({ is_shipped: Boolean(nextIsShipped) })
     .eq("id", orderItemId)
+    .eq("product_id", ownedItem.product_id)
     .select("id, is_shipped")
     .single();
 
@@ -274,10 +298,16 @@ export async function toggleSavedItem(userId, productId) {
     return { saved: false, error: new Error("Not authenticated or missing product") };
   }
 
+  const { data: userData } = await supabase.auth.getUser();
+  const activeUserId = userData?.user?.id;
+  if (!activeUserId || activeUserId !== userId) {
+    return { saved: false, error: new Error("Unauthorized saved-item action") };
+  }
+
   const { data: existing } = await supabase
     .from("saved_items")
     .select("id")
-    .eq("user_id", userId)
+    .eq("user_id", activeUserId)
     .eq("product_id", productId)
     .maybeSingle();
 
@@ -285,12 +315,13 @@ export async function toggleSavedItem(userId, productId) {
     const { error } = await supabase
       .from("saved_items")
       .delete()
-      .eq("id", existing.id);
+      .eq("id", existing.id)
+      .eq("user_id", activeUserId);
     return { saved: false, error };
   }
 
   const { error } = await supabase
     .from("saved_items")
-    .insert([{ user_id: userId, product_id: productId }]);
+    .insert([{ user_id: activeUserId, product_id: productId }]);
   return { saved: !error, error };
 }

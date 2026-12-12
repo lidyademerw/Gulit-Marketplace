@@ -2494,18 +2494,19 @@ button,
 .price-box {
   border: none !important;
   border-radius: 0 !important;
-  padding: 16px 18px 8px !important;
+  padding: 16px 18px 0 !important;
   margin-top: 0 !important;
   text-align: left !important;
   flex: 1;
 }
 
-.product-label {
+.product-label,
+.product-card h3 {
   color: var(--text-charcoal) !important;
   font-family: var(--font-heading);
   font-size: 17px !important;
   font-weight: 600;
-  margin: 0 0 4px 0 !important;
+  margin: 0 0 20px 0 !important;
 }
 
 .price-text {
@@ -2518,7 +2519,7 @@ button,
 /* Secondary Outline Style for Add to Cart */
 .cart-btn {
   width: calc(100% - 36px) !important;
-  margin: 8px 18px 18px !important;
+  margin: auto 18px 18px !important;
   padding: 11px 14px !important;
   background: transparent !important;
   color: var(--accent-green) !important;
@@ -2558,6 +2559,31 @@ button,
 
 .checkout-btn-primary:disabled {
   opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.checkout-btn-simulate {
+  width: 100%;
+  margin-top: 10px;
+  padding: 12px 15px;
+  background: transparent;
+  color: var(--accent-gold);
+  border: 1.5px solid var(--accent-gold);
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.checkout-btn-simulate:hover:not(:disabled) {
+  background: rgba(184, 134, 11, 0.1);
+  transform: translateY(-1px);
+}
+
+.checkout-btn-simulate:disabled {
+  opacity: 0.65;
   cursor: not-allowed;
 }
 
@@ -3029,9 +3055,10 @@ button,
 }
 
 .manage-product-actions {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .product-edit-btn {
@@ -3039,15 +3066,23 @@ button,
   color: var(--accent-green);
   border: 1px solid var(--accent-green);
   border-radius: 999px;
-  padding: 5px 12px;
+  padding: 6px 13px;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  line-height: 1.2;
+  transition: all 0.25s ease;
 }
 
 .product-edit-btn:hover {
   background: var(--accent-green);
   color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(6, 78, 59, 0.18);
 }
 
 .product-delete-btn {
@@ -3055,15 +3090,24 @@ button,
   color: #b91c1c;
   border: 1px solid rgba(185, 28, 28, 0.35);
   border-radius: 999px;
-  padding: 5px 12px;
+  padding: 6px 13px;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  line-height: 1.2;
+  transition: all 0.25s ease;
 }
 
 .product-delete-btn:hover {
   background: #b91c1c;
   color: #ffffff;
+  border-color: #b91c1c;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(185, 28, 28, 0.18);
 }
 
 .product-inline-edit-form {
@@ -3711,4 +3755,275 @@ button,
   font-size: 13.5px;
   font-weight: 600;
   color: var(--text-charcoal);
+}
+
+/* --- LINEN & GOLD CONFIRMATION & EDIT MODALS --- */
+.gulit-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(26, 26, 26, 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: none;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+  z-index: 100000;
+}
+
+.gulit-modal-card {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  background: var(--bg-linen);
+  border: 1px solid rgba(184, 134, 11, 0.35);
+  border-radius: 20px;
+  padding: 28px 28px 24px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22);
+  text-align: left;
+  animation: gulitPopIn 0.22s ease-out;
+}
+
+.gulit-modal-card-wide {
+  max-width: 520px;
+}
+
+.gulit-modal-close {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  background: transparent;
+  border: none;
+  font-size: 26px;
+  line-height: 1;
+  color: #6b7280;
+  cursor: pointer;
+}
+
+.gulit-modal-close:hover {
+  color: var(--text-charcoal);
+}
+
+.gulit-modal-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--accent-gold);
+  margin-bottom: 6px;
+}
+
+.gulit-modal-title {
+  margin: 0 0 10px 0;
+  font-family: var(--font-heading);
+  font-size: 24px;
+  color: var(--accent-green);
+}
+
+.gulit-modal-message {
+  margin: 0 0 22px 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: #4b5563;
+}
+
+.gulit-modal-form {
+  margin-top: 14px;
+}
+
+.gulit-modal-form .input-group {
+  margin-bottom: 14px;
+}
+
+.gulit-modal-form .input-group input,
+.gulit-modal-form .input-group select,
+.gulit-modal-form .input-group textarea {
+  width: 100%;
+  padding: 11px 14px;
+  background: #ffffff;
+  border: 1px solid #d6d3cd;
+  border-radius: 10px;
+  font-size: 14px;
+  font-family: var(--font-body);
+  color: var(--text-charcoal);
+  box-sizing: border-box;
+}
+
+.gulit-modal-form .input-group input:focus,
+.gulit-modal-form .input-group select:focus,
+.gulit-modal-form .input-group textarea:focus {
+  outline: none;
+  border-color: var(--accent-gold);
+  box-shadow: 0 0 0 3px rgba(184, 134, 11, 0.12);
+}
+
+.gulit-modal-row-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.gulit-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.gulit-modal-btn-secondary {
+  background: transparent;
+  color: var(--text-charcoal);
+  border: 1px solid #d1d5db;
+  border-radius: 999px;
+  padding: 9px 18px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gulit-modal-btn-secondary:hover {
+  background: rgba(26, 26, 26, 0.05);
+}
+
+.gulit-modal-btn-gold {
+  background: var(--accent-gold);
+  color: #ffffff;
+  border: none;
+  border-radius: 999px;
+  padding: 9px 20px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gulit-modal-btn-gold:hover {
+  background: #966D07;
+}
+
+.gulit-modal-btn-danger {
+  background: #b91c1c;
+  color: #ffffff;
+  border: none;
+  border-radius: 999px;
+  padding: 9px 20px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gulit-modal-btn-danger:hover {
+  background: #991b1b;
+}
+
+@media (max-width: 560px) {
+  .gulit-modal-row-two {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* --- AUTHENTICATION GUARD: BRAND LOGO, GUEST NAVBAR & BLURRED FOCUS --- */
+.nav-brand-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+  flex-shrink: 0;
+  margin-right: 16px;
+}
+
+.nav-brand-logo .brand-amharic {
+  font-family: var(--font-heading);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--accent-green);
+  letter-spacing: 0.4px;
+}
+
+.nav-brand-logo .brand-latin {
+  font-family: var(--font-heading);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--accent-gold);
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+
+.navbar.navbar-guest-mode {
+  justify-content: space-between !important;
+}
+
+.navbar.navbar-guest-mode .nav-links,
+.navbar.navbar-guest-mode .search-container,
+.navbar.navbar-guest-mode .nav-cart-btn,
+.navbar.navbar-guest-mode .nav-avatar-container {
+  display: none !important;
+}
+
+.navbar.navbar-guest-mode .nav-brand-logo,
+.navbar.navbar-guest-mode .nav-signin-btn {
+  display: inline-flex !important;
+}
+
+body.auth-blur-active {
+  overflow: hidden;
+}
+
+body.auth-blur-active #market-view {
+  display: block !important;
+  filter: blur(10px);
+  -webkit-filter: blur(10px);
+  opacity: 0.45;
+  transform: scale(1.01);
+  pointer-events: none;
+  user-select: none;
+  transition: filter 0.35s ease, opacity 0.35s ease;
+}
+
+body.auth-blur-active #profile-page {
+  position: fixed;
+  top: 68px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  max-width: none !important;
+  width: 100%;
+  margin: 0 !important;
+  padding: 28px 20px !important;
+  z-index: 8000;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  background: rgba(250, 249, 246, 0.62);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+body.auth-blur-active #profile-page .auth-container {
+  background: transparent !important;
+  min-height: auto;
+  justify-content: center;
+  align-items: center;
+  padding: 0;
+  margin: auto;
+}
+
+body.auth-blur-active #profile-page .auth-card {
+  margin: auto;
+  background: rgba(255, 255, 255, 0.96);
+  border-radius: 28px;
+  border: 1px solid rgba(184, 134, 11, 0.18);
+  box-shadow:
+    0 28px 60px rgba(26, 26, 26, 0.16),
+    0 0 0 1px rgba(255, 255, 255, 0.6);
+}
+
+body.auth-blur-active .mobile-bottom-nav {
+  display: none !important;
+}
+
+@media (max-width: 768px) {
+  .navbar.navbar-guest-mode {
+    display: flex !important;
+    padding: 12px 20px !important;
+  }
 }

@@ -98,17 +98,27 @@ export async function getSellerProducts(sellerId) {
 }
 
 /**
- * Updates a seller's own product fields.
+ * Updates a seller's own product fields (enforcing seller_id match).
  */
 export async function updateSellerProduct(productId, updates) {
   if (!isSupabaseConfigured || !supabase || !productId) {
     return { data: null, error: new Error("Missing product ID") };
   }
 
+  const { data: userData } = await supabase.auth.getUser();
+  const sellerId = userData?.user?.id;
+  if (!sellerId) {
+    return {
+      data: null,
+      error: new Error("You must be signed in to edit a listing."),
+    };
+  }
+
   const { data, error } = await supabase
     .from("products")
     .update(updates)
     .eq("id", productId)
+    .eq("seller_id", sellerId)
     .select("id, name, price, category, description")
     .single();
 
@@ -120,26 +130,75 @@ export async function updateSellerProduct(productId, updates) {
   return { data, error: null };
 }
 
+function extractProductImageStoragePath(imageUrl) {
+  const url = String(imageUrl || "").trim();
+  if (!url) return null;
+
+  const marker = "/storage/v1/object/public/product-images/";
+  const idx = url.indexOf(marker);
+  if (idx === -1) return null;
+
+  const rawPath = url.slice(idx + marker.length).split("?")[0];
+  try {
+    return decodeURIComponent(rawPath);
+  } catch {
+    return rawPath;
+  }
+}
+
 /**
- * Deletes a seller's own product.
+ * Deletes a seller's own product (enforcing seller_id match) and removes
+ * its image from the product-images Storage bucket when applicable.
  */
-export async function deleteSellerProduct(productId) {
+export async function deleteProduct(productId) {
   if (!isSupabaseConfigured || !supabase || !productId) {
     return { error: new Error("Missing product ID") };
   }
 
+  const { data: userData } = await supabase.auth.getUser();
+  const sellerId = userData?.user?.id;
+  if (!sellerId) {
+    return { error: new Error("You must be signed in to delete a listing.") };
+  }
+
+  const { data: existingProduct } = await supabase
+    .from("products")
+    .select("id, image_url, seller_id")
+    .eq("id", productId)
+    .eq("seller_id", sellerId)
+    .maybeSingle();
+
   const { error } = await supabase
     .from("products")
     .delete()
-    .eq("id", productId);
+    .eq("id", productId)
+    .eq("seller_id", sellerId);
 
   if (error) {
     console.error("Error deleting product:", error.message);
     return { error };
   }
 
+  const storagePath = extractProductImageStoragePath(existingProduct?.image_url);
+  if (storagePath) {
+    const { error: storageError } = await supabase.storage
+      .from("product-images")
+      .remove([storagePath]);
+    if (storageError) {
+      console.warn(
+        "Product deleted, but storage image cleanup failed:",
+        storageError.message
+      );
+    }
+  }
+
   return { error: null };
 }
+
+/**
+ * Backwards-compatible alias for deleteProduct.
+ */
+export const deleteSellerProduct = deleteProduct;
 
 /**
  * Counts how many products a seller has uploaded.

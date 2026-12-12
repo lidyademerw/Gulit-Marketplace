@@ -1,18 +1,16 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabaseClient.js";
-import {
-  chapaPublicKey,
-  chapaWebhookUrl,
-  isChapaConfigured,
-} from "../lib/chapaConfig.js";
+import { chapaPublicKey, isChapaConfigured } from "../lib/chapaConfig.js";
 import { getCurrentSession, setCurrentSession } from "../lib/authState.js";
 import { showPage } from "../utils/navigation.js";
-import { normalizeImageUrl } from "./ProductCatalog.js";
+import { loadProductCatalog, normalizeImageUrl } from "./ProductCatalog.js";
 import {
   loadUserOrders,
   showAuthNotice,
   showAuthScreen,
   showOrderSuccessBanner,
 } from "./ProfilePage.js";
+
+console.log("Sending Key:", import.meta.env.VITE_CHAPA_PUBLIC_KEY);
 
 let cart = [];
 let itemData = { name: "Order", price: 0 };
@@ -83,6 +81,14 @@ export function CartSidebar() {
           onclick="checkoutNow()"
         >
           Checkout Now
+        </button>
+        <button
+          type="button"
+          id="simulate-payment-btn"
+          class="checkout-btn-simulate"
+          onclick="processSimulatedPayment()"
+        >
+          Simulate Payment (Dev Mode)
         </button>
       </div>
     </div>
@@ -479,6 +485,17 @@ export async function checkoutNow() {
 
   const plainAmount = Math.round(Number(totalAmount));
 
+  const firstName =
+    String(session.user.user_metadata?.full_name || "Test")
+      .trim()
+      .split(/\s+/)[0] || "Test";
+  const lastName =
+    String(session.user.user_metadata?.full_name || "Test User")
+      .trim()
+      .split(/\s+/)
+      .slice(1)
+      .join(" ") || "User";
+
   const payload = {
     public_key: (
       import.meta.env.VITE_CHAPA_PUBLIC_KEY ||
@@ -489,9 +506,8 @@ export async function checkoutNow() {
     amount: plainAmount,
     currency: "ETB",
     email: "test@gmail.com",
-    first_name: "Test",
-    last_name: "User",
-    ...(chapaWebhookUrl ? { callback_url: chapaWebhookUrl } : {}),
+    first_name: firstName,
+    last_name: lastName,
   };
 
   const onSuccessHandler = async function (data) {
@@ -541,9 +557,6 @@ export async function checkoutNow() {
         email: payload.email,
         first_name: payload.first_name,
         last_name: payload.last_name,
-        ...(chapaWebhookUrl
-          ? { callback_url: chapaWebhookUrl, callbackUrl: chapaWebhookUrl }
-          : {}),
         container: "chapa-inline-form",
         onSuccessfulPayment: onSuccessHandler,
         onSuccess: onSuccessHandler,
@@ -557,6 +570,121 @@ export async function checkoutNow() {
     console.error("Chapa initialization failed:", e);
     wrapper.style.display = "none";
     document.body.style.overflow = "auto";
+  }
+}
+
+export async function processSimulatedPayment() {
+  if (cart.length === 0) {
+    alert("Your cart is empty!");
+    return;
+  }
+
+  const session = await getAuthenticatedSession();
+  if (!session?.user) {
+    toggleCart();
+    await showPage("profile-page");
+    showAuthScreen("auth-login");
+    showAuthNotice("Please login to complete your checkout");
+    return;
+  }
+
+  if (!isSupabaseConfigured || !supabase) {
+    alert("Supabase is not configured. Please check your .env file.");
+    return;
+  }
+
+  const simBtn = document.getElementById("simulate-payment-btn");
+  const originalText = simBtn?.innerText || "Simulate Payment (Dev Mode)";
+  if (simBtn) {
+    simBtn.disabled = true;
+    simBtn.innerText = "Simulating...";
+  }
+
+  const txRef = "SIM-SUCCESS-" + Date.now();
+  const totalAmount = cart.reduce(
+    (sum, item) => sum + item.price * item.quantity,
+    0
+  );
+
+  try {
+    const { data: orderData, error: orderError } = await supabase
+      .from("orders")
+      .insert([
+        {
+          user_id: session.user.id,
+          buyer_email: session.user.email || "",
+          total_amount: totalAmount,
+          status: "Paid",
+          tx_ref: txRef,
+        },
+      ])
+      .select("id, tx_ref")
+      .single();
+
+    if (orderError || !orderData) {
+      alert(
+        `Could not create simulated order: ${orderError?.message || "Unknown error"}`
+      );
+      return;
+    }
+
+    const orderItemsPayload = cart
+      .filter((item) => Boolean(item.productId))
+      .map((item) => ({
+        order_id: orderData.id,
+        product_id: item.productId,
+        quantity: item.quantity,
+        price_at_purchase: item.price,
+        status: "Confirmed",
+      }));
+
+    if (orderItemsPayload.length > 0) {
+      const { error: itemsError } = await supabase
+        .from("order_items")
+        .insert(orderItemsPayload);
+
+      if (itemsError) {
+        alert(`Could not save order items: ${itemsError.message}`);
+        return;
+      }
+    }
+
+    for (const item of cart) {
+      if (!item.productId) continue;
+      const { error: stockError } = await supabase.rpc(
+        "decrement_product_stock",
+        {
+          target_product_id: item.productId,
+          qty: item.quantity,
+        }
+      );
+
+      if (stockError) {
+        console.warn(
+          `Inventory update skipped for ${item.productId}:`,
+          stockError.message
+        );
+      }
+    }
+
+    cart = [];
+    updateCartUI();
+    toggleCart();
+
+    showToast("የክፍያ ሙከራ ተሳክቷል! (Simulated Payment Successful!)");
+
+    await showPage("profile-page", { tab: "activity" });
+    showAuthScreen("auth-dashboard");
+    showOrderSuccessBanner(orderData.tx_ref);
+    await Promise.all([
+      loadUserOrders(session.user.id),
+      loadProductCatalog(),
+    ]);
+  } finally {
+    if (simBtn) {
+      simBtn.disabled = false;
+      simBtn.innerText = originalText;
+    }
   }
 }
 
@@ -584,4 +712,5 @@ export function initCart() {
   window.removeItem = removeItem;
   window.updateItemQuantity = updateItemQuantity;
   window.checkoutNow = checkoutNow;
+  window.processSimulatedPayment = processSimulatedPayment;
 }

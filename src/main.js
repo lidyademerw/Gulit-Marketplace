@@ -1,5 +1,10 @@
 import "./styles/style.css";
-import { Navbar, initNavbar, updateNavbarAuth } from "./components/Navbar.js";
+import {
+  Navbar,
+  initNavbar,
+  refreshNavbarVisibility,
+  updateNavbarAuth,
+} from "./components/Navbar.js";
 import { Hero } from "./components/Hero.js";
 import {
   ProductCatalog,
@@ -22,9 +27,20 @@ import { supabase, isSupabaseConfigured } from "./lib/supabaseClient.js";
 import { setCurrentSession } from "./lib/authState.js";
 
 async function syncAuthState(session) {
+  const isAuthenticated = Boolean(session?.user);
   setCurrentSession(session);
+  refreshNavbarVisibility(isAuthenticated);
   updateNavbarAuth(session);
   await updateProfileUI(session);
+
+  if (!isAuthenticated) {
+    const profileEl = document.getElementById("profile-page");
+    const isProfileVisible =
+      profileEl && profileEl.style.display !== "none";
+    if (!isProfileVisible) {
+      await showPage("profile-page", { authScreen: "auth-login" });
+    }
+  }
 }
 
 async function initAuthListener() {

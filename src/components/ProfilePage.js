@@ -1,13 +1,15 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabaseClient.js";
 import { getCurrentSession, setCurrentSession } from "../lib/authState.js";
 import { addToCart, showToast } from "./CartSidebar.js";
+import { openConfirmModal, openEditProductModal } from "./Modals.js";
+import { refreshNavbarVisibility, updateNavbarAuth } from "./Navbar.js";
 import { loadProductCatalog } from "./ProductCatalog.js";
 import {
   getUserOrders,
   getSellerSales as fetchSellerSales,
   getSellerProducts,
   updateSellerProduct,
-  deleteSellerProduct,
+  deleteProduct as deleteSellerProductRecord,
   getSavedItems,
   toggleSavedItem,
   toggleOrderItemShipped,
@@ -528,6 +530,12 @@ export function showAuthScreen(screenId) {
     const el = document.getElementById(id);
     if (el) el.style.display = id === screenId ? "block" : "none";
   });
+
+  const isAuthFocus =
+    screenId === "auth-login" ||
+    screenId === "auth-signup" ||
+    screenId === "auth-welcome";
+  document.body.classList.toggle("auth-blur-active", isAuthFocus);
 }
 
 export function showAuthNotice(message) {
@@ -901,9 +909,13 @@ export async function getSellerSales(explicitSellerId) {
   return fetchSellerSales(sellerId);
 }
 
+const managedProductsById = new Map();
+
 function renderManageProductsList(products) {
   const productsContainer = document.getElementById("seller-products-container");
   if (!productsContainer) return;
+
+  managedProductsById.clear();
 
   if (!products || products.length === 0) {
     productsContainer.innerHTML = `
@@ -917,12 +929,12 @@ function renderManageProductsList(products) {
 
   productsContainer.innerHTML = products
     .map((p) => {
+      managedProductsById.set(String(p.id), p);
       const id = escapeHtml(p.id);
       const name = escapeHtml(p.name);
       const img = escapeHtml(normalizeOrderImage(p.image_url));
       const price = formatMoney(p.price);
       const category = escapeHtml(p.category || "");
-      const desc = escapeHtml(p.description || "");
 
       return `
         <div class="seller-sale-card" data-managed-product-id="${id}">
@@ -939,31 +951,32 @@ function renderManageProductsList(products) {
                 type="button"
                 class="product-edit-btn"
                 data-edit-product-id="${id}"
+                aria-label="Edit ${name}"
+                title="Edit listing"
               >
-                Edit
+                <i class="fas fa-pen" aria-hidden="true"></i>
+                <span>Edit</span>
               </button>
               <button
                 type="button"
                 class="product-delete-btn"
                 data-delete-product-id="${id}"
+                aria-label="Delete ${name}"
+                title="Delete listing"
               >
-                Delete
+                <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                <span>Delete</span>
               </button>
             </div>
           </div>
-          <form class="product-inline-edit-form" data-edit-form-id="${id}" style="display: none;">
-            <input type="text" class="edit-prod-name" value="${name}" placeholder="Product Name" required />
-            <input type="number" class="edit-prod-price" value="${price}" min="0" step="any" placeholder="Price" required />
-            <input type="text" class="edit-prod-desc" value="${desc}" placeholder="Description" />
-            <div class="manage-product-actions">
-              <button type="submit" class="ship-toggle-btn shipped">Save</button>
-              <button type="button" class="product-delete-btn" data-cancel-edit-id="${id}">Cancel</button>
-            </div>
-          </form>
         </div>
       `;
     })
     .join("");
+}
+
+export async function deleteProduct(productId) {
+  return deleteSellerProductRecord(productId);
 }
 
 export async function loadSellerConsole(explicitSellerId) {
@@ -1208,9 +1221,13 @@ export async function updateProfileUI(session) {
     ]);
 
     const loginCard = document.getElementById("auth-login");
+    const signupCard = document.getElementById("auth-signup");
     const noticeEl = document.getElementById("auth-redirect-msg");
     const hasNotice = noticeEl && noticeEl.style.display === "block";
-    if (!hasNotice && (!loginCard || loginCard.style.display === "none")) {
+    const isAuthFormVisible =
+      (loginCard && loginCard.style.display !== "none") ||
+      (signupCard && signupCard.style.display !== "none");
+    if (!hasNotice && !isAuthFormVisible) {
       showAuthScreen("auth-welcome");
     }
   }
@@ -1277,6 +1294,8 @@ export async function handleSignup() {
       }
 
       setCurrentSession(data.session);
+      refreshNavbarVisibility(true);
+      updateNavbarAuth(data.session);
       await updateProfileUI(data.session);
     } else {
       alert(
@@ -1324,6 +1343,8 @@ export async function handleLogin() {
 
     showAuthNotice("");
     setCurrentSession(data.session);
+    refreshNavbarVisibility(true);
+    updateNavbarAuth(data.session);
     await updateProfileUI(data.session);
   } catch (err) {
     setInlineError("login-error", "An unexpected error occurred during login.");
@@ -1342,6 +1363,8 @@ export async function handleLogout() {
     }
   }
   setCurrentSession(null);
+  refreshNavbarVisibility(false);
+  updateNavbarAuth(null);
   showAuthNotice("");
   await updateProfileUI(null);
   showAuthScreen("auth-login");
@@ -1405,18 +1428,24 @@ export function initProfileAuth() {
     const editBtn = e.target.closest("[data-edit-product-id]");
     if (editBtn) {
       const productId = editBtn.getAttribute("data-edit-product-id");
-      const form = document.querySelector(`[data-edit-form-id="${productId}"]`);
-      if (form) {
-        form.style.display = form.style.display === "none" ? "flex" : "none";
-      }
-      return;
-    }
+      const product = managedProductsById.get(String(productId));
+      if (!product) return;
 
-    const cancelEditBtn = e.target.closest("[data-cancel-edit-id]");
-    if (cancelEditBtn) {
-      const productId = cancelEditBtn.getAttribute("data-cancel-edit-id");
-      const form = document.querySelector(`[data-edit-form-id="${productId}"]`);
-      if (form) form.style.display = "none";
+      openEditProductModal(product, async (updates) => {
+        const { error } = await updateSellerProduct(product.id, updates);
+        if (error) {
+          const errorEl = document.getElementById("edit-modal-error");
+          if (errorEl) {
+            errorEl.innerText = `Failed to update product: ${error.message}`;
+            errorEl.style.display = "block";
+          }
+          return false;
+        }
+
+        showToast("Product updated successfully");
+        await Promise.all([loadSellerConsole(), loadProductCatalog()]);
+        return true;
+      });
       return;
     }
 
@@ -1424,16 +1453,24 @@ export function initProfileAuth() {
     if (deleteBtn) {
       const productId = deleteBtn.getAttribute("data-delete-product-id");
       if (!productId) return;
-      if (!confirm("Delete this product listing? This cannot be undone.")) return;
+
+      const confirmed = await openConfirmModal({
+        title: "Delete Listing",
+        message: "Are you sure you want to delete this listing?",
+        confirmText: "Delete",
+        cancelText: "Cancel",
+      });
+      if (!confirmed) return;
 
       deleteBtn.disabled = true;
-      const { error } = await deleteSellerProduct(productId);
+      const { error } = await deleteProduct(productId);
       if (error) {
-        alert(`Could not delete product: ${error.message}`);
+        showToast(`Could not delete product: ${error.message}`);
         deleteBtn.disabled = false;
         return;
       }
 
+      showToast("Listing removed.");
       await Promise.all([loadSellerConsole(), loadProductCatalog()]);
       return;
     }
@@ -1466,35 +1503,6 @@ export function initProfileAuth() {
   });
 
   document.addEventListener("submit", async (e) => {
-    const editForm = e.target.closest(".product-inline-edit-form");
-    if (editForm) {
-      e.preventDefault();
-      const productId = editForm.getAttribute("data-edit-form-id");
-      const name = editForm.querySelector(".edit-prod-name")?.value.trim() || "";
-      const price = Number(editForm.querySelector(".edit-prod-price")?.value);
-      const description =
-        editForm.querySelector(".edit-prod-desc")?.value.trim() || "";
-
-      if (!name || !Number.isFinite(price) || price < 0) {
-        alert("Please provide a valid name and price.");
-        return;
-      }
-
-      const { error } = await updateSellerProduct(productId, {
-        name,
-        price,
-        description,
-      });
-
-      if (error) {
-        alert(`Failed to update product: ${error.message}`);
-        return;
-      }
-
-      await Promise.all([loadSellerConsole(), loadProductCatalog()]);
-      return;
-    }
-
     if (e.target?.id === "account-settings-form") {
       e.preventDefault();
       const session = getCurrentSession();

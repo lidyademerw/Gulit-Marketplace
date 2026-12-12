@@ -5,6 +5,7 @@ create table if not exists public.products (
   seller_id uuid references auth.users(id) on delete set null default auth.uid(),
   name text not null,
   price numeric not null check (price >= 0),
+  stock int not null default 10 check (stock >= 0),
   category text not null,
   image_url text not null,
   description text default '',
@@ -13,6 +14,31 @@ create table if not exists public.products (
 
 alter table public.products
   add column if not exists seller_id uuid references auth.users(id) on delete set null default auth.uid();
+
+alter table public.products
+  add column if not exists stock int not null default 10;
+
+create or replace function public.decrement_product_stock(
+  target_product_id uuid,
+  qty int
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if qty is null or qty <= 0 then
+    return;
+  end if;
+
+  update public.products
+  set stock = greatest(0, coalesce(stock, 10) - qty)
+  where id = target_product_id;
+end;
+$$;
+
+grant execute on function public.decrement_product_stock(uuid, int) to authenticated;
 
 create index if not exists products_category_idx on public.products (category);
 create index if not exists products_created_at_idx on public.products (created_at);
@@ -160,6 +186,14 @@ create policy "Authenticated users can upload product images"
   for insert
   to authenticated
   with check (bucket_id = 'product-images');
+
+-- Allow authenticated owners to delete their uploaded product images
+drop policy if exists "Owners can delete their own product images" on storage.objects;
+create policy "Owners can delete their own product images"
+  on storage.objects
+  for delete
+  to authenticated
+  using (bucket_id = 'product-images' and owner = auth.uid());
 
 -- ORDERS & ORDER ITEMS TABLES (With RLS)
 

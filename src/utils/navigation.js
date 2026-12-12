@@ -1,4 +1,5 @@
 import { closeCategoryMenu } from "../components/CategoryMenu.js";
+import { refreshNavbarVisibility } from "../components/Navbar.js";
 import {
   getSectionByHash,
   getSectionByPageId,
@@ -46,15 +47,31 @@ function updateUrlHash(targetId) {
 }
 
 export async function showPage(targetId, options = {}) {
-  let resolvedTarget = targetId;
+  const authenticated = await checkAuthenticated();
+  refreshNavbarVisibility(authenticated);
 
-  if (resolvedTarget === "upload-page") {
-    const authenticated = await checkAuthenticated();
-    if (!authenticated) {
-      resolvedTarget = "profile-page";
-      showAuthNotice("Please login to upload products");
-      showAuthScreen("auth-login");
-    }
+  let resolvedTarget = targetId;
+  let requestedAuthScreen = options.authScreen || null;
+
+  if (resolvedTarget === "login" || resolvedTarget === "auth-login") {
+    resolvedTarget = "profile-page";
+    requestedAuthScreen = "auth-login";
+  } else if (resolvedTarget === "signup" || resolvedTarget === "auth-signup") {
+    resolvedTarget = "profile-page";
+    requestedAuthScreen = "auth-signup";
+  }
+
+  const isAuthDestination = resolvedTarget === "profile-page";
+
+  if (!authenticated && !isAuthDestination) {
+    const blockedTarget = resolvedTarget;
+    resolvedTarget = "profile-page";
+    requestedAuthScreen = "auth-login";
+    showAuthNotice(
+      blockedTarget === "upload-page"
+        ? "Please login to upload products"
+        : "Please sign in to explore Gulit Marketplace"
+    );
   }
 
   const market = document.getElementById("market-view");
@@ -62,13 +79,15 @@ export async function showPage(targetId, options = {}) {
   const profile = document.getElementById("profile-page");
 
   if (resolvedTarget === "upload-page" || resolvedTarget === "profile-page") {
-    if (market) market.style.display = "none";
+    if (market) market.style.display = authenticated ? "none" : "block";
     if (upload)
       upload.style.display = resolvedTarget === "upload-page" ? "block" : "none";
     if (profile)
       profile.style.display =
         resolvedTarget === "profile-page" ? "block" : "none";
-    if (resolvedTarget === "profile-page" && (await checkAuthenticated())) {
+
+    if (resolvedTarget === "profile-page" && authenticated) {
+      document.body.classList.remove("auth-blur-active");
       if (options.tab) {
         setActiveDashboardTab(options.tab);
       } else {
@@ -79,10 +98,23 @@ export async function showPage(targetId, options = {}) {
           loadSellerConsole();
         }
       }
+    } else if (resolvedTarget === "profile-page" && !authenticated) {
+      if (requestedAuthScreen) {
+        showAuthScreen(requestedAuthScreen);
+      } else {
+        const signupEl = document.getElementById("auth-signup");
+        const isSignupVisible = signupEl && signupEl.style.display !== "none";
+        showAuthScreen(isSignupVisible ? "auth-signup" : "auth-login");
+      }
+    } else {
+      document.body.classList.remove("auth-blur-active");
     }
+
     window.scrollTo(0, 0);
     return;
   }
+
+  document.body.classList.remove("auth-blur-active");
 
   if (market) {
     market.style.display = "block";

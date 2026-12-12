@@ -120,7 +120,6 @@ function renderProductCard(product) {
       <span class="floating-price-tag">${priceValue} ETB</span>
       <div class="price-box">
         <p class="product-label">${name}</p>
-        <p class="price-text">${priceValue} Birr</p>
       </div>
       <button
         class="cart-btn"

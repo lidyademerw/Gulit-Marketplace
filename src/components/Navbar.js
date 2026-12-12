@@ -13,7 +13,17 @@ import { supabase, isSupabaseConfigured } from "../lib/supabaseClient.js";
 export function Navbar() {
   return `
     <nav class="navbar">
-      <ul class="nav-links">
+      <a
+        href="#home"
+        id="nav-brand-logo"
+        class="nav-brand-logo"
+        data-page="home-section"
+      >
+        <span class="brand-amharic">ጉሊት</span>
+        <span class="brand-latin">Gulit</span>
+      </a>
+
+      <ul id="nav-links-list" class="nav-links">
         <li>
           <a href="#home" class="nav-item" data-page="home-section">
             <i class="fas fa-home"></i> home
@@ -43,7 +53,7 @@ export function Navbar() {
       </ul>
 
       <div class="navbar-actions">
-        <div class="search-container">
+        <div id="nav-search-container" class="search-container">
           <input
             type="text"
             placeholder="Search crafts..."
@@ -137,9 +147,55 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
-export function updateNavbarAuth(session) {
+export function refreshNavbarVisibility(isLoggedIn) {
+  const loggedIn = Boolean(isLoggedIn);
+  const navbar = document.querySelector(".navbar");
+  const navLinks =
+    document.getElementById("nav-links-list") ||
+    document.querySelector(".navbar .nav-links");
+  const searchContainer =
+    document.getElementById("nav-search-container") ||
+    document.querySelector(".navbar .search-container");
+  const cartBtn = document.getElementById("nav-cart-btn");
   const signInBtn = document.getElementById("nav-signin-btn");
   const avatarContainer = document.getElementById("nav-avatar-container");
+  const dropdownMenu = document.getElementById("user-dropdown-menu");
+  const brandLogo = document.getElementById("nav-brand-logo");
+  const mobileBottomNav = document.querySelector(".mobile-bottom-nav");
+
+  if (navbar) {
+    navbar.classList.toggle("navbar-guest-mode", !loggedIn);
+  }
+  if (brandLogo) {
+    brandLogo.style.display = "inline-flex";
+  }
+  if (navLinks) {
+    navLinks.style.display = loggedIn ? "flex" : "none";
+  }
+  if (searchContainer) {
+    searchContainer.style.display = loggedIn ? "flex" : "none";
+  }
+  if (cartBtn) {
+    cartBtn.style.display = loggedIn ? "inline-flex" : "none";
+  }
+  if (signInBtn) {
+    signInBtn.style.display = loggedIn ? "none" : "inline-flex";
+  }
+  if (avatarContainer) {
+    avatarContainer.style.display = loggedIn ? "inline-flex" : "none";
+  }
+  if (!loggedIn && dropdownMenu) {
+    dropdownMenu.style.display = "none";
+  }
+  if (mobileBottomNav) {
+    mobileBottomNav.style.display = loggedIn ? "" : "none";
+  }
+}
+
+export function updateNavbarAuth(session) {
+  const loggedIn = Boolean(session?.user);
+  refreshNavbarVisibility(loggedIn);
+
   const avatarBtn = document.getElementById("nav-avatar-btn");
   const dropdownName = document.getElementById("dropdown-user-name");
   const dropdownEmail = document.getElementById("dropdown-user-email");
@@ -147,10 +203,7 @@ export function updateNavbarAuth(session) {
 
   if (dropdownMenu) dropdownMenu.style.display = "none";
 
-  if (session?.user) {
-    if (signInBtn) signInBtn.style.display = "none";
-    if (avatarContainer) avatarContainer.style.display = "inline-flex";
-
+  if (loggedIn) {
     const fullName = (session.user.user_metadata?.full_name || "").trim();
     const email = session.user.email || "";
     const avatarUrl = session.user.user_metadata?.avatar_url || "";
@@ -165,9 +218,6 @@ export function updateNavbarAuth(session) {
     }
     if (dropdownName) dropdownName.innerText = fullName || "Gulit Member";
     if (dropdownEmail) dropdownEmail.innerText = email;
-  } else {
-    if (signInBtn) signInBtn.style.display = "inline-flex";
-    if (avatarContainer) avatarContainer.style.display = "none";
   }
 }
 

@@ -1,7 +1,11 @@
 import { supabase, isSupabaseConfigured } from "../lib/supabaseClient.js";
 import { getCurrentSession, setCurrentSession } from "../lib/authState.js";
 import { addToCart, showToast } from "./CartSidebar.js";
-import { openConfirmModal, openEditProductModal } from "./Modals.js";
+import {
+  openConfirmModal,
+  openEditProductModal,
+  openSuccessModal,
+} from "./Modals.js";
 import { refreshNavbarVisibility, updateNavbarAuth } from "./Navbar.js";
 import { loadProductCatalog } from "./ProductCatalog.js";
 import {
@@ -129,19 +133,36 @@ export function ProfilePage() {
             </p>
             <p>OR Sign up with</p>
             <div class="social-icons">
-              <button class="social-btn google-btn" type="button">
+              <button
+                class="social-btn google-btn"
+                type="button"
+                data-social-provider="Google"
+                aria-label="Sign up with Google"
+              >
                 <img
                   src="https://upload.wikimedia.org/wikipedia/commons/c/c1/Google_%22G%22_logo.svg"
+                  alt="Google"
                   class="social-img"
                 />
               </button>
-              <button class="social-btn facebook-btn" type="button">
+              <button
+                class="social-btn facebook-btn"
+                type="button"
+                data-social-provider="Facebook"
+                aria-label="Sign up with Facebook"
+              >
                 <img
                   src="https://upload.wikimedia.org/wikipedia/commons/b/b9/2023_Facebook_icon.svg"
+                  alt="Facebook"
                   class="social-img"
                 />
               </button>
-              <button class="social-btn twitter-btn" type="button">
+              <button
+                class="social-btn twitter-btn"
+                type="button"
+                data-social-provider="X"
+                aria-label="Sign up with X"
+              >
                 <i class="fa-brands fa-x-twitter"></i>
               </button>
             </div>
@@ -1298,10 +1319,29 @@ export async function handleSignup() {
       updateNavbarAuth(data.session);
       await updateProfileUI(data.session);
     } else {
-      alert(
-        "Signup successful! Please check your email to verify your account, then log in."
-      );
+      await openSuccessModal({
+        eyebrow: "ACCOUNT CREATED",
+        title: "እንኳን ደህና መጡ! (Welcome!)",
+        message:
+          "We sent a verification link to your email. Please verify it to start exploring the marketplace.",
+        okText: "OK",
+      });
+
+      const signupNameInput = document.getElementById("signup-name");
+      const signupEmailInput = document.getElementById("signup-email");
+      const signupPassInput = document.getElementById("signup-pass");
+      const signupSellerCheckbox = document.getElementById("signup-is-seller");
+
+      if (signupNameInput) signupNameInput.value = "";
+      if (signupEmailInput) signupEmailInput.value = "";
+      if (signupPassInput) signupPassInput.value = "";
+      if (signupSellerCheckbox) signupSellerCheckbox.checked = false;
+
       showAuthScreen("auth-login");
+      const loginEmailInput = document.getElementById("login-email");
+      if (loginEmailInput) {
+        setTimeout(() => loginEmailInput.focus(), 50);
+      }
     }
   } catch (err) {
     setInlineError("signup-error", "An unexpected error occurred during signup.");
@@ -1390,6 +1430,14 @@ export function initProfileAuth() {
   });
 
   document.addEventListener("click", async (e) => {
+    const socialBtn = e.target.closest(".social-btn");
+    if (socialBtn) {
+      const provider =
+        socialBtn.getAttribute("data-social-provider") || "Social login";
+      showToast(`${provider} login is coming soon!`);
+      return;
+    }
+
     const routeBtn = e.target.closest("[data-dashboard-route]");
     if (routeBtn) {
       const routeName = routeBtn.getAttribute("data-dashboard-route");

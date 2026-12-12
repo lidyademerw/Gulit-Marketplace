@@ -1,4 +1,5 @@
 let confirmResolver = null;
+let successResolver = null;
 let editSaveHandler = null;
 
 export function Modals() {
@@ -122,6 +123,20 @@ export function Modals() {
       </div>
     </div>
 
+    <!-- REUSABLE LINEN & GOLD SUCCESS MODAL -->
+    <div id="gulit-success-modal" class="gulit-modal-backdrop" style="display: none" role="dialog" aria-modal="true" aria-labelledby="success-modal-title">
+      <div class="gulit-modal-card gulit-success-modal-card">
+        <button type="button" id="success-modal-close" class="gulit-modal-close" aria-label="Close">&times;</button>
+        <div class="gulit-success-icon" aria-hidden="true">✓</div>
+        <div id="success-modal-eyebrow" class="gulit-modal-eyebrow">GULIT MARKETPLACE</div>
+        <h3 id="success-modal-title" class="gulit-modal-title">Success</h3>
+        <p id="success-modal-message" class="gulit-modal-message"></p>
+        <div class="gulit-modal-actions">
+          <button type="button" id="success-modal-ok" class="gulit-modal-btn-gold">OK</button>
+        </div>
+      </div>
+    </div>
+
     <!-- EDIT PRODUCT MODAL -->
     <div id="gulit-edit-product-modal" class="gulit-modal-backdrop" style="display: none" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
       <div class="gulit-modal-card gulit-modal-card-wide">
@@ -212,6 +227,47 @@ export function openConfirmModal({
   });
 }
 
+function resolveSuccessModal() {
+  const modal = document.getElementById("gulit-success-modal");
+  if (modal) modal.style.display = "none";
+  document.body.style.overflow = "auto";
+  if (successResolver) {
+    const resolver = successResolver;
+    successResolver = null;
+    resolver(true);
+  }
+}
+
+export function openSuccessModal({
+  eyebrow = "GULIT MARKETPLACE",
+  title = "Success",
+  message = "",
+  okText = "OK",
+} = {}) {
+  const modal = document.getElementById("gulit-success-modal");
+  const eyebrowEl = document.getElementById("success-modal-eyebrow");
+  const titleEl = document.getElementById("success-modal-title");
+  const msgEl = document.getElementById("success-modal-message");
+  const okBtn = document.getElementById("success-modal-ok");
+
+  if (!modal) {
+    return Promise.resolve(true);
+  }
+
+  if (eyebrowEl) eyebrowEl.innerText = eyebrow;
+  if (titleEl) titleEl.innerText = title;
+  if (msgEl) msgEl.innerText = message;
+  if (okBtn) okBtn.innerText = okText;
+
+  modal.style.display = "flex";
+  document.body.style.overflow = "hidden";
+  if (okBtn) setTimeout(() => okBtn.focus(), 50);
+
+  return new Promise((resolve) => {
+    successResolver = resolve;
+  });
+}
+
 export function closeEditProductModal() {
   const modal = document.getElementById("gulit-edit-product-modal");
   if (modal) modal.style.display = "none";
@@ -287,6 +343,15 @@ export function initModals() {
     }
 
     if (
+      e.target?.id === "success-modal-ok" ||
+      e.target?.id === "success-modal-close" ||
+      e.target?.id === "gulit-success-modal"
+    ) {
+      resolveSuccessModal();
+      return;
+    }
+
+    if (
       e.target?.id === "edit-modal-cancel" ||
       e.target?.id === "edit-modal-close" ||
       e.target?.id === "gulit-edit-product-modal"
@@ -341,6 +406,7 @@ export function initModals() {
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       if (confirmResolver) resolveConfirmModal(false);
+      if (successResolver) resolveSuccessModal();
       const editModal = document.getElementById("gulit-edit-product-modal");
       if (editModal && editModal.style.display === "flex") {
         closeEditProductModal();
